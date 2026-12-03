@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flächenwidmung</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Widmung">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f5f5f7">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access"]}</script>
+<style>
+/* VOICE: calm, exact, native – like a first-party macOS utility (Karten, Einstellungen)
+   IDEA: a cadastral plan sheet: the parcel cut out of the zoning plan, coloured by Widmung
+   PICTURE: the parcel drawn large, each zoning piece in its colour, protection areas hatched on top
+   COLOUR and TYPE: Apple system greys and system colours; zoning colours from the plan legend; system font stack
+   LAYOUT: translucent sidebar + content column of grouped inset cards; one result sheet with plan left, table right */
+:root{color-scheme:light dark;
+--bg:light-dark(#f5f5f7,#1c1c1e);--side:light-dark(rgba(236,236,240,.82),rgba(38,38,40,.82));--card:light-dark(#fff,#2c2c2e);
+--fill:light-dark(#ececf0,#3a3a3c);--fill2:light-dark(#f5f5f7,#242426);--ink:light-dark(#1d1d1f,#f5f5f7);--sub:light-dark(#6e6e73,#98989d);
+--sep:light-dark(rgba(60,60,67,.14),rgba(84,84,88,.5));--blue:light-dark(#007aff,#0a84ff);--green:light-dark(#34c759,#30d158);
+--red:light-dark(#ff3b30,#ff453a);--orange:light-dark(#ff9500,#ff9f0a);--r:14px;--sh:light-dark(0 1px 3px rgba(0,0,0,.06),0 0 0 transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;background:var(--side);backdrop-filter:saturate(1.8) blur(24px);-webkit-backdrop-filter:saturate(1.8) blur(24px);border-right:1px solid var(--sep);padding:44px 12px 16px;display:flex;flex-direction:column;gap:2px;app-region:drag}
+.side>*{app-region:no-drag}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px 18px}
+.brand i{width:34px;height:34px;border-radius:8px;flex:none;background:linear-gradient(135deg,#34c759,#0a84ff);display:grid;place-items:center}
+.brand i b{width:30px;height:30px;background:#fff;-webkit-mask:var(--logo) center/contain no-repeat;mask:var(--logo) center/contain no-repeat}
+.brand div{font-weight:600;font-size:14px;line-height:1.2}.brand small{display:block;color:var(--sub);font-weight:400;font-size:12px}
+.nav{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:7px 10px;border-radius:8px;text-align:left;cursor:pointer;font-size:14px}
+.nav svg{width:18px;height:18px;flex:none;color:var(--blue)}
+.nav:hover{background:light-dark(rgba(0,0,0,.05),rgba(255,255,255,.06))}
+.nav[aria-current=true]{background:var(--blue);color:#fff}.nav[aria-current=true] svg{color:#fff}
+.sidefoot{margin-top:auto;font-size:12px;color:var(--sub);padding:8px 10px;display:flex;gap:7px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--sub);flex:none}.dot.ok{background:var(--green)}.dot.warn{background:var(--orange)}
+main{padding:44px clamp(16px,4vw,48px) 56px;max-width:1180px;width:100%}
+.top{app-region:drag;position:fixed;top:0;left:232px;right:0;height:36px;z-index:5}
+h1{font-size:30px;line-height:1.1;margin:0 0 4px;font-weight:700;letter-spacing:-.02em}
+.lead{color:var(--sub);margin:0 0 22px;max-width:62ch}
+@media(max-width:760px){.app{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:12px;border-right:0;border-bottom:1px solid var(--sep)}.brand{padding:0 8px 0 0;flex:1 0 100%;margin-bottom:6px}.nav{width:auto}.sidefoot{display:none}.top{display:none}main{padding-top:22px}}
+</style>
+<div class="app">
+<nav class="side" aria-label="Bereiche">
+  <div class="brand"><i><b></b></i><div>Flächenwidmung<small>Arch. Armin Gabalin</small></div></div>
+  <button class="nav" data-view="abfrage" aria-current="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5" stroke-linecap="round"/></svg>Abfrage</button>
+  <button class="nav" data-view="verlauf"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="7.2"/><path d="M10 5.8V10l2.8 2" stroke-linecap="round"/></svg>Verlauf</button>
+  <button class="nav" data-view="einstellungen"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3.5 6h13M3.5 14h13" stroke-linecap="round"/><circle cx="7" cy="6" r="2.2" fill="var(--side)"/><circle cx="13" cy="14" r="2.2" fill="var(--side)"/></svg>Einstellungen</button>
+  <div class="sidefoot"><span class="dot" id="connDot"></span><span id="connTxt">Verbindung wird geprüft…</span></div>
+</nav>
+<div class="top"></div>
+<main id="main">
+
+<style>
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);border:1px solid light-dark(transparent,var(--sep))}
+.form{max-width:640px}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:center;gap:12px;padding:10px 16px;min-height:50px;position:relative}
+.row+.row{border-top:1px solid var(--sep)}
+.row label{color:var(--sub);font-size:14px}
+.inp{width:100%;border:0;background:var(--fill2);border-radius:8px;padding:9px 11px;font-size:16px;outline:0}
+.inp:focus{box-shadow:0 0 0 3px light-dark(rgba(0,122,255,.3),rgba(10,132,255,.45))}
+.seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--fill);border-radius:9px;padding:2px;width:100%;max-width:320px}
+.seg button{border:0;background:none;padding:6px 10px;border-radius:7px;font-size:14px;cursor:pointer;min-height:32px}
+.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.14);font-weight:600}
+.acts{display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap}
+.btn{border:0;border-radius:980px;padding:10px 22px;font-size:15px;font-weight:600;cursor:pointer;background:var(--blue);color:#fff;min-height:44px}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.g{background:var(--fill);color:var(--blue)}
+.btn.s{padding:7px 14px;min-height:34px;font-size:14px}
+.btn:focus-visible,.nav:focus-visible,.seg button:focus-visible{outline:3px solid light-dark(rgba(0,122,255,.4),rgba(10,132,255,.6));outline-offset:2px}
+.hint{color:var(--sub);font-size:13px}
+.sugg{position:absolute;left:150px;right:16px;top:calc(100% - 4px);z-index:20;background:var(--card);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);border:1px solid var(--sep);max-height:280px;overflow:auto;padding:4px;display:none}
+.sugg button{display:flex;justify-content:space-between;gap:12px;width:100%;border:0;background:none;text-align:left;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:14px}
+.sugg button small{color:var(--sub)}
+.sugg button[aria-selected=true]{background:var(--blue);color:#fff}.sugg button[aria-selected=true] small{color:rgba(255,255,255,.8)}
+.notice{margin:0 0 18px;padding:14px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;max-width:640px}
+.notice p{margin:0;flex:1 1 260px}
+.steps{list-style:none;margin:18px 0 0;padding:6px 16px;max-width:640px}
+.steps li{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:14px;color:var(--sub)}
+.steps li.on{color:var(--ink)}.steps li.done{color:var(--ink)}
+.steps i{width:16px;height:16px;border-radius:50%;border:2px solid var(--fill);flex:none}
+.steps li.on i{border-color:var(--blue);border-right-color:transparent;animation:spin .8s linear infinite}
+.steps li.done i{border:0;background:var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4.5 8.3 2.3 2.3 4.7-5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.steps li.err i{border:0;background:var(--red)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.err{color:var(--red);margin-top:14px;max-width:640px}
+@media(max-width:600px){.row{grid-template-columns:1fr;gap:6px}.sugg{left:16px}}
+</style>
+<section id="v-abfrage">
+  <h1>Flächenwidmung</h1>
+  <p class="lead">Katastralgemeinde und Parzelle eingeben. Die App holt Parzelle, Bauleitplan und Schutzgebiete direkt aus den Geodiensten des Landes und berechnet die Anteile.</p>
+  <div id="notice"></div>
+  <form class="card form" id="qform" autocomplete="off">
+    <div class="row"><label for="kg">Katastralgemeinde</label>
+      <div><input class="inp" id="kg" placeholder="Name oder Nummer, z. B. Auer" role="combobox" aria-expanded="false" aria-controls="sugg"></div>
+      <div class="sugg" id="sugg" role="listbox"></div></div>
+    <div class="row"><label id="artL">Art</label>
+      <div class="seg" role="group" aria-labelledby="artL"><button type="button" data-art="gp" aria-pressed="true">Grundparzelle</button><button type="button" data-art="bp" aria-pressed="false">Bauparzelle</button></div></div>
+    <div class="row"><label for="pz">Parzelle(n)</label>
+      <div><input class="inp" id="pz" placeholder="z. B. 1316/11, 1316/22" inputmode="text"><div class="hint" style="margin-top:5px">Mehrere mit Komma trennen. Bauparzellen auch mit Punkt: .4821</div></div></div>
+  </form>
+  <div class="acts"><button class="btn" id="go" type="button">Berechnen</button><span class="hint" id="goHint">Eingabetaste startet die Berechnung</span></div>
+  <ol class="steps card" id="steps" hidden></ol>
+  <div class="err" id="err" role="alert"></div>
+  <div id="result"></div>
+</section>
+
+<style>
+.res{margin-top:30px}
+.rhead{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
+.rhead h2{font-size:24px;margin:0;line-height:1.15;flex:1 1 300px;letter-spacing:-.01em}
+.rhead h2 small{display:block;font-size:14px;font-weight:400;color:var(--sub);margin-top:3px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.tabs button{border:0;background:var(--fill);border-radius:980px;padding:6px 14px;cursor:pointer;font-size:14px;min-height:32px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.tile{padding:12px 14px}.tile span{display:block;color:var(--sub);font-size:12.5px}.tile b{font-size:clamp(18px,2.2vw,24px);font-weight:650;white-space:nowrap;letter-spacing:-.01em}
+.sheet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:14px}
+.plan{padding:10px;position:relative}
+.fig{position:relative;min-height:360px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 6px 4px;font-size:12.5px;color:var(--sub)}
+.legend span{display:inline-flex;gap:6px;align-items:center}.legend i{width:10px;height:10px;border-radius:3px;flex:none}
+.tbl{padding:4px 0}
+.tbl h3,.ov h3{font-size:13px;font-weight:600;color:var(--sub);margin:12px 16px 4px}
+.zr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 14px;padding:9px 16px;align-items:center}
+.zr+.zr{border-top:1px solid var(--sep)}
+.zr .n{display:flex;gap:8px;align-items:center;font-weight:500}.zr .n i{width:11px;height:11px;border-radius:3px;flex:none}
+.zr .n a{font-weight:400;font-size:12.5px;color:var(--blue);text-decoration:none;white-space:nowrap}
+.zr .m{color:var(--sub);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.zr .p{text-align:right;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:66px}
+.zr .bar{grid-column:1/-1;height:4px;border-radius:2px;background:var(--fill);overflow:hidden}.zr .bar i{display:block;height:100%;border-radius:2px}
+.zr.sum{font-weight:650}.zr.sum .m{color:var(--ink)}
+.zr small{display:block;color:var(--sub);font-weight:400;font-size:12.5px}
+.ov{margin-top:14px;padding:4px 0}
+.ovr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;padding:9px 16px;align-items:center}
+.ovr+.ovr{border-top:1px solid var(--sep)}
+.ovr.no{color:var(--sub)}.ovr .m{color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums}.ovr .p{font-weight:650;white-space:nowrap;text-align:right;min-width:66px;font-variant-numeric:tabular-nums}
+.ovr .n{display:flex;gap:8px;align-items:center}.ovr .n i{width:11px;height:11px;border-radius:3px;flex:none}
+.foot{color:var(--sub);font-size:12.5px;margin-top:14px;max-width:80ch}
+.empty{padding:34px 16px;text-align:center;color:var(--sub)}
+#share .scrim{position:fixed;inset:0;background:rgba(0,0,0,.32);z-index:60}
+#share .sheet2{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:61;width:min(440px,92vw);padding:20px}
+#share h3{margin:0 0 6px;font-size:19px}
+@media(display-mode:standalone){body{padding-top:env(safe-area-inset-top)}.side{padding-top:20px}main{padding-top:24px}}
+@media(hover:none){.nav{padding:10px 12px;min-height:44px}.seg button{min-height:40px}.btn.s{min-height:40px}}
+.sheet{align-items:start}.zr .n span,.ovr .n span{overflow-wrap:anywhere}
+@media(max-width:600px){.rhead h2{flex-basis:100%}.zr,.ovr{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}.zr .n,.ovr .n{grid-column:1/-1}.zr .m,.ovr .m{text-align:left}.rhead .btn{flex:1}}
+@media(max-width:960px){.sheet{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+
+<section id="v-verlauf" hidden>
+  <h1>Verlauf</h1>
+  <p class="lead">Die letzten Abfragen auf diesem Computer. Antippen, um sie erneut zu berechnen.</p>
+  <div class="card" id="hist"></div>
+</section>
+
+<style>
+.set .row{grid-template-columns:200px minmax(0,1fr)}
+.set .row .inp{max-width:380px}
+.chk{display:flex;gap:10px;align-items:center;cursor:pointer}
+.sw{appearance:none;width:42px;height:26px;border-radius:13px;background:var(--fill);position:relative;cursor:pointer;flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.sw:checked{background:var(--green)}.sw:checked::after{transform:translateX(16px)}
+.gh{font-size:13px;font-weight:600;color:var(--sub);margin:22px 0 6px 4px}
+@media(max-width:600px){.set .row{grid-template-columns:1fr}}
+</style>
+<section id="v-einstellungen" hidden>
+  <h1>Einstellungen</h1>
+  <p class="lead">Angaben für Word- und PDF-Datei und welche Schutzgebiete geprüft werden.</p>
+  <div class="gh">Büro</div>
+  <div class="card set">
+    <div class="row"><label for="s_o1">Zeile 1</label><input class="inp" id="s_o1"></div>
+    <div class="row"><label for="s_o2">Zeile 2</label><input class="inp" id="s_o2"></div>
+    <div class="row"><label for="s_ort">Ort für Unterschrift</label><input class="inp" id="s_ort"></div>
+    <div class="row"><label for="s_dir">Ablageordner</label><input class="inp" id="s_dir"></div>
+  </div>
+  <div class="gh">Berechnung</div>
+  <div class="card set">
+    <div class="row"><label for="s_min">Splitterflächen ausblenden unter</label><div style="display:flex;gap:8px;align-items:center"><input class="inp" id="s_min" type="number" min="0" step="0.5" style="max-width:110px"><span class="hint">m²</span></div></div>
+    <div class="row"><label for="s_sig">Unterschriftszeile</label><label class="chk"><input type="checkbox" class="sw" id="s_sig"></label></div>
+  </div>
+  <div class="gh">Überlagerungen prüfen</div>
+  <div class="card set" id="ovset"></div>
+  <div class="gh">Verbindung</div>
+  <div class="card set"><div class="row"><label>Status</label><div id="connInfo" class="hint"></div></div><div class="row"><label>Gemeindeliste</label><div><button class="btn g s" id="reloadKg" type="button">Neu laden</button> <span class="hint" id="kgInfo"></span></div></div></div>
+</section>
+
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/dist/polygon-clipping.umd.min.js"></script>
+<script id="core">
+/*CORE-START*/
+const WFS_KAT='https://geoservices5.civis.bz.it/geoserver/p_bz-Cadastre/ows';
+const WFS_PLAN='https://geoservices1.civis.bz.it/geoserver/p_bz-TerritorialPlans/ows';
+const BASE=[
+  ['UrbanPlan-ZoningPlan-NaturalLandscape-Ground','Natürliche Landschaft'],
+  ['UrbanPlan-ZoningPlan-SettlementAreas-Ground','Baugebiete'],
+  ['UrbanPlan-ZoningPlan-GreenSpaces-Ground','Grünflächen'],
+  ['UrbanPlan-ZoningPlan-RoadwayAreas-Ground','Verkehrsflächen']];
+const OVER=[
+  {id:'n2k',t:'LandscapePlan-Natura2000',g:'Natura 2000',c:'#E8B400'},
+  {id:'park',t:'LandscapePlan-NationalAndNaturalParks',g:'Naturpark / Nationalpark',c:'#34C759'},
+  {id:'bio',t:'LandscapePlan-Biotopes',g:'Biotop',c:'#00B8AA'},
+  {id:'lsg',t:'LandscapePlan-ProtectedAreas',g:'Landschaftsschutzgebiet',c:'#40A9E8'},
+  {id:'ndm',t:'LandscapePlan-NaturalMonuments-Polygons',g:'Naturdenkmal',c:'#BF5AF2'},
+  {id:'bann',t:'UrbanPlan-ZoningPlan-Constraints-Over',g:'Bannzonen und Bindungen',c:'#FF453A'},
+  {id:'bann2',t:'UrbanPlan-ZoningPlan-Constraints-Common',g:'Bannzonen und Bindungen',c:'#FF453A'},
+  {id:'dfp',t:'UrbanPlan-CoreStructure-Over',g:'Durchführungsplanung',c:'#5E5CE6'},
+  {id:'gw',t:'UrbanPlan-HazardZonePlan-Hydrology',g:'Gefahrenzonen Wasser',c:'#FF7A00'},
+  {id:'gm',t:'UrbanPlan-HazardZonePlan-Landslides',g:'Gefahrenzonen Massenbewegungen',c:'#C4643B'},
+  {id:'gl',t:'UrbanPlan-HazardZonePlan-Avalanches',g:'Gefahrenzonen Lawinen',c:'#8E8EF0'}];
+const ZC=[[/staatsstra|landesstra/i,'#FF9500'],[/autobahn|eisenbahn|bahn/i,'#636366'],[/stra|verkehr|parkpl|radweg|weg|platz/i,'#A1A1A6'],
+  [/wald/i,'#248A3D'],[/landwirt|obst|wein/i,'#A8D86E'],[/gew[äa]sser|fluss|bach|see/i,'#2F8CFF'],[/fels|gletscher|ödland|oedland/i,'#A2845E'],
+  [/weide|alm|wiese|bestockt/i,'#CDE6A0'],[/gewerbe|produkt|industr/i,'#AF52DE'],[/tourism/i,'#FF2D55'],[/[öo]ffentlich|einrichtung|schul/i,'#5AC8FA'],
+  [/gr[üu]n|spiel|sport|park|friedhof/i,'#30D158'],[/wohn|misch|auff[üu]ll|erweiter|ortskern|zone a|zone b|zone c|baugebiet/i,'#FF6B5E']];
+const PAL=['#64D2FF','#FFD60A','#FF9F0A','#BF5AF2','#00C7BE','#AC8E68','#FF375F','#5E5CE6'];
+function zoneColor(label){for(const[r,c]of ZC)if(r.test(label))return c;let h=0;for(const ch of label)h=(h*31+ch.charCodeAt(0))>>>0;return PAL[h%PAL.length]}
+
+function wfsUrl(base,p){return base+'?'+new URLSearchParams(Object.assign({service:'WFS',version:'2.0.0',request:'GetFeature',outputFormat:'application/json'},p)).toString()}
+function kgListUrl(){return wfsUrl(WFS_KAT,{typeNames:'p_bz-Cadastre:Boundaries-CadastralMunicipalities',propertyName:'CCAT_CODICE,CCAT_NOME_DE,CCAT_NOME_IT,CCAT_CAMM_NOME_DE,CCAT_CAMM_NOME_IT'})}
+/* "1316/11, .4821, BP 12" -> codes as stored in PPOL_CODICE */
+function parseParcels(txt,art){
+  const out=[];for(let raw of String(txt||'').split(/[,;\n]+/)){
+    let s=raw.trim().replace(/\s+/g,' ');if(!s)continue;let bp=art==='bp';
+    const m=s.match(/^(gp|g\.p\.|bp|b\.p\.)\s*/i);if(m){bp=/^b/i.test(m[1]);s=s.slice(m[0].length)}
+    if(s.startsWith('.')){bp=true;s=s.slice(1)}
+    s=s.replace(/\s/g,'');if(!/^\d+[a-z]?(\/\d+)?$/i.test(s))throw new Error('„'+raw.trim()+'“ ist keine gültige Parzellennummer');
+    const code=(bp?'.':'')+s;if(!out.includes(code))out.push(code)}
+  return out}
+function parcelLabel(code){return code.startsWith('.')?'BP '+code.slice(1):'GP '+code}
+function parcelUrl(kgCode,codes){
+  return wfsUrl(WFS_KAT,{typeNames:'p_bz-Cadastre:ParcelsPolygons',srsName:'EPSG:25832',
+    propertyName:'PPOL_CODICE,PPOL_AREA,PPOL_CCAT_CODICE,PPOL_TIPO_POL_DE,PPOL_DATA_AGGIORNAMENTO,PPOL_SHAPE',
+    CQL_FILTER:'PPOL_CCAT_CODICE='+Number(kgCode)+' AND PPOL_CODICE IN ('+codes.map(c=>"'"+c.replace(/'/g,'')+"'").join(',')+')'})}
+function layerUrl(type,bb){
+  const pad=2;return wfsUrl(WFS_PLAN,{typeNames:'p_bz-TerritorialPlans:'+type,srsName:'EPSG:25832',
+    bbox:[bb[0]-pad,bb[1]-pad,bb[2]+pad,bb[3]+pad].map(v=>Math.round(v*100)/100).join(',')+',EPSG:25832'})}
+
+/* geometry helpers – GeoJSON Polygon/MultiPolygon -> polygon-clipping MultiPolygon, shifted to a local origin */
+function toMP(g,o){if(!g)return[];const sh=r=>r.map(([x,y])=>[x-o[0],y-o[1]]);
+  if(g.type==='Polygon')return[g.coordinates.map(sh)];if(g.type==='MultiPolygon')return g.coordinates.map(p=>p.map(sh));return[]}
+function ringArea(r){let a=0;for(let i=0,n=r.length;i<n;i++){const[x1,y1]=r[i],[x2,y2]=r[(i+1)%n];a+=x1*y2-x2*y1}return Math.abs(a)/2}
+function mpArea(mp){let a=0;for(const p of mp){if(!p.length)continue;a+=ringArea(p[0]);for(let i=1;i<p.length;i++)a-=ringArea(p[i])}return a}
+function bboxOf(mp){let b=[Infinity,Infinity,-Infinity,-Infinity];for(const p of mp)for(const r of p)for(const[x,y]of r){if(x<b[0])b[0]=x;if(y<b[1])b[1]=y;if(x>b[2])b[2]=x;if(y>b[3])b[3]=y}return b}
+function bbHit(a,b){return a[0]<=b[2]&&b[0]<=a[2]&&a[1]<=b[3]&&b[1]<=a[3]}
+function clip(PC,a,b){try{return PC.intersection(a,b)}catch(e){try{return PC.intersection(a,PC.union(b))}catch(e2){return null}}}
+
+const titleCase=s=>String(s||'').toLowerCase().replace(/(^|[\s\-\/(.])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()).replace(/ (In|Im|Am|An|Bei|Auf|Di|Del|Della|De|Sulla|Sul) /g,m=>m.toLowerCase());
+function featLabel(p,fallback){
+  const s=v=>typeof v==='string'&&/\p{L}/u.test(v)?v.trim():'';
+  let main=s(p.BEZ_D)||s(p.DESC_DE)||s(p.BEZEICHNUNG)||s(p.NAME_D)||s(p.NAME_DE);
+  if(!main){for(const[k,v]of Object.entries(p)){if(/(_D|_DE|_TED|_TEDESCO)$/i.test(k)&&!/LINK|TEXT_D$|GEM_|URL|LABEL/i.test(k)&&s(v)){main=s(v);break}}}
+  const name=s(p.NSO_DESC_DE)||s(p.NAME_DE&&main!==p.NAME_DE?p.NAME_DE:'')||s(p.NAME_D&&main!==p.NAME_D?p.NAME_D:'');
+  if(!main)main=fallback;return name&&name!==main?main+' „'+name+'“':main}
+const link=p=>{const u=p&&(p.NDA_LINK_DE||p.NSO_LINK_DE);return typeof u==='string'&&/^https:\/\//.test(u)?u:''};
+
+/* Core computation. parcels: [{code, geom(GeoJSON), kat}] ; layers: {base:[fc...], over:{id:fc}} */
+function analyse(PC,parcel,baseFCs,overFCs,opt){
+  const o=parcel.origin,P=parcel.mp,A=mpArea(P),pb=bboxOf(P),gem=(opt.gemeinde||'').toLowerCase(),minA=opt.minArea??1;
+  const zmap=new Map(),pieces=[],ctx=[];let failed=0;
+  for(const fc of baseFCs)for(const f of (fc&&fc.features)||[]){
+    const g=toMP(f.geometry,o);if(!g.length)continue;const fb=bboxOf(g);ctx.push({g,label:featLabel(f.properties||{},'Widmung')});
+    if(!bbHit(pb,fb))continue;const r=clip(PC,P,g);if(r===null){failed++;continue}const a=mpArea(r);if(a<=1e-6)continue;
+    const pr=f.properties||{},lab=featLabel(pr,'Widmung'),fg=String(pr.GEM_TEXT_D||'');
+    const key=lab+'|'+(fg.toLowerCase()!==gem&&fg?fg:'');let z=zmap.get(key);
+    if(!z){z={label:lab,gemeinde:fg.toLowerCase()!==gem?fg:'',area:0,link:link(pr),color:zoneColor(lab)};zmap.set(key,z)}
+    z.area+=a;pieces.push({g:r,color:z.color,key})}
+  let zones=[...zmap.values()].sort((a,b)=>b.area-a.area);
+  const covered=zones.reduce((s,z)=>s+z.area,0);
+  const hidden=zones.filter(z=>z.area<minA);zones=zones.filter(z=>z.area>=minA);
+  const rest=A-covered;if(rest>=Math.max(minA,0.0005*A))zones.push({label:'Ohne Widmung im digitalen Plan',gemeinde:'',area:rest,link:'',color:'#D1D1D6',none:true});
+  shareRound(zones,'pct');
+  const over=[];
+  for(const L of OVER){const fc=overFCs[L.id];if(fc===undefined)continue;
+    if(fc===null){over.push({group:L.g,id:L.id,color:L.c,label:L.g,area:0,error:true});continue}
+    const m=new Map();
+    for(const f of fc.features||[]){const g=toMP(f.geometry,o);if(!g.length||!bbHit(pb,bboxOf(g)))continue;const r=clip(PC,P,g);if(!r){failed++;continue}
+      const a=mpArea(r);if(a<minA)continue;const lab=featLabel(f.properties||{},L.g);const e=m.get(lab)||{group:L.g,id:L.id,color:L.c,label:lab,area:0,link:link(f.properties),geoms:[]};e.area+=a;e.geoms.push(r);m.set(lab,e)}
+    if(m.size)for(const e of m.values()){e.pct=Math.min(100,e.area/A*100);over.push(e)}
+    else if(!over.some(x=>x.group===L.g))over.push({group:L.g,id:L.id,color:L.c,label:L.g,area:0,pct:0})}
+  // a group that has hits drops its "nicht betroffen" placeholder
+  const hitG=new Set(over.filter(x=>x.area>0).map(x=>x.group));
+  const overF=over.filter(x=>x.area>0||!hitG.has(x.group));
+  return{code:parcel.code,area:A,kat:parcel.kat,zones,hiddenArea:hidden.reduce((s,z)=>s+z.area,0),covered,over:overF,pieces,ctx,mp:P,failed}}
+
+/* largest-remainder rounding to 2 decimals so the column adds up to exactly 100,00 % */
+function shareRound(rows,key){const tot=rows.reduce((s,r)=>s+r.area,0);if(!tot){rows.forEach(r=>r[key]=0);return}
+  const raw=rows.map(r=>r.area/tot*10000),fl=raw.map(Math.floor);let left=10000-fl.reduce((a,b)=>a+b,0);
+  raw.map((v,i)=>[v-fl[i],i]).sort((a,b)=>b[0]-a[0]).forEach(([,i])=>{if(left>0){fl[i]++;left--}});rows.forEach((r,i)=>r[key]=fl[i]/100)}
+
+function totalOf(results,opt){
+  const A=results.reduce((s,r)=>s+r.area,0),zm=new Map(),om=new Map();
+  for(const r of results){for(const z of r.zones){const k=z.label+'|'+z.gemeinde;const e=zm.get(k)||Object.assign({},z,{area:0});e.area+=z.area;zm.set(k,e)}
+    for(const v of r.over){const k=v.group+'|'+v.label;const e=om.get(k)||Object.assign({},v,{area:0});e.area+=v.area;om.set(k,e)}}
+  const zones=[...zm.values()].sort((a,b)=>(a.none?1:0)-(b.none?1:0)||b.area-a.area);shareRound(zones,'pct');
+  const over0=[...om.values()];const hitG=new Set(over0.filter(x=>x.area>0).map(x=>x.group));
+  const over=over0.filter(x=>x.area>0||!hitG.has(x.group));over.forEach(x=>x.pct=A?x.area/A*100:0);
+  return{code:'Gesamt',area:A,kat:results.reduce((s,r)=>s+(r.kat||0),0),zones,over,total:true,hiddenArea:results.reduce((s,r)=>s+r.hiddenArea,0)}}
+
+/* decode whatever a fetch path returns into a GeoJSON FeatureCollection */
+function asFC(v,depth=0){
+  if(depth>6||v==null)return null;
+  if(typeof v==='string'){const t=v.trim();if(!t)return null;
+    if(t[0]==='{'||t[0]==='['){try{return asFC(JSON.parse(t),depth+1)}catch{}}
+    const i=t.indexOf('{"type":"FeatureCollection"');if(i>=0){const j=t.lastIndexOf('}');try{return JSON.parse(t.slice(i,j+1))}catch{}}
+    if(/ExceptionReport|ServiceException/.test(t))throw new Error('Geodienst meldet: '+((t.match(/<(?:ows:)?ExceptionText>([^<]*)/i)||[])[1]||'Fehler'));
+    return null}
+  if(Array.isArray(v)){for(const x of v){const r=asFC(x,depth+1);if(r)return r}return null}
+  if(typeof v==='object'){if(v.type==='FeatureCollection')return v;
+    for(const k of ['rawHtml','payload','data','text','structuredContent','content','resource','markdown','html']){if(k in v){const r=asFC(v[k],depth+1);if(r)return r}}
+    if(typeof v.blob==='string'){try{const b=atob(v.blob),u=Uint8Array.from(b,c=>c.charCodeAt(0));return asFC(new TextDecoder().decode(u),depth+1)}catch{}}}
+  return null}
+/*CORE-END*/
+</script>
+
+<script>
+{
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const nf=(v,d=1)=>Number(v).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pc=v=>nf(v,2)+' %',m2=(v,d=1)=>nf(v,d)+' m²';
+const ls={get(k,d){try{const v=localStorage.getItem('fw_'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('fw_'+k,JSON.stringify(v))}catch{}}};
+const LOGO="data:image/png;base64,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";
+document.documentElement.style.setProperty('--logo','url('+LOGO+')');
+const logoImg=new Image(),logoReady=new Promise(r=>{logoImg.onload=r;logoImg.onerror=r});logoImg.src=LOGO;
+function tintLogo(color,px){const c=document.createElement('canvas');c.width=c.height=px;const x=c.getContext('2d');x.drawImage(logoImg,0,0,px,px);x.globalCompositeOperation='source-in';x.fillStyle=color;x.fillRect(0,0,px,px);return c}
+
+const DEF={o1:'Dr. Arch. Armin Gabalin',o2:'Architekt | Architetto · Auer/Ora',ort:'Auer',dir:'~/Documents/Flächenwidmung',min:1,sig:true,ov:{}};
+const cfg=Object.assign({},DEF,ls.get('cfg',{}));
+const st={art:'gp',kgs:ls.get('kgs',null),kg:ls.get('lastKg',null),results:null,tab:0,busy:false,mode:'none',sel:-1};
+let desk=null,mcp=null,dl=null,PC=null;
+
+/* ---------- Verbindung ---------- */
+function setConn(mode,txt){st.mode=mode;$('#connDot').className='dot'+(mode==='desk'||mode==='web'?' ok':mode==='fc'?' warn':'');$('#connTxt').textContent=txt;$('#connInfo').textContent=txt+(mode==='web'?'. Die Geodienste werden direkt von diesem Gerät abgefragt.':mode==='fc'?'. Jede Abfrage verbraucht Firecrawl-Credits (etwa 16 je Parzellengruppe). In der Desktop-App läuft alles direkt und kostenlos.':mode==='desk'?'. Die Geodienste werden direkt von diesem Computer abgefragt.':'')}
+function runCurl(url){return new Promise((res,rej)=>{let out='',er='';
+  const p=desk.childProcess.spawn(st.curl,['-s','-S','-L','--max-time','120','-H','Accept: application/json',url]);
+  p.stdout.on('data',c=>out+=c);p.stderr.on('data',c=>er+=c);p.on('error',e=>rej(e));
+  p.on('close',code=>code===0?res(out):rej(new Error((er||'curl-Fehler '+code).trim())))})}
+async function getFC(url){
+  if(st.mode==='web'){let r;try{r=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'})}catch(e){throw new Error('Geodienst nicht erreichbar. Internetverbindung prüfen.')}
+    if(!r.ok)throw new Error('Geodienst antwortet mit Fehler '+r.status);const fc=asFC(await r.text());if(!fc)throw new Error('Unerwartete Antwort des Geodienstes');return fc}
+  if(st.mode==='desk'){const t=await runCurl(url);const fc=asFC(t);if(!fc)throw new Error('Unerwartete Antwort des Geodienstes');return fc}
+  if(st.mode==='fc'){let r;try{r=await mcp.callTool('Firecrawl','firecrawl_scrape',{url,formats:['rawHtml'],maxAge:0,objective:'Geodaten der Provinz Bozen für Flächenwidmungsberechnung abfragen'},{cache:false})}
+    catch(e){throw new Error(e&&e.code==='server_not_connected'?'Firecrawl ist nicht verbunden (claude.ai → Einstellungen → Konnektoren)':e&&e.code==='needs_reauth'?'Firecrawl neu verbinden (claude.ai → Einstellungen → Konnektoren)':(e&&e.message)||'Konnektor-Fehler')}
+    const fc=asFC(r);if(!fc)throw new Error('Antwort über Firecrawl nicht lesbar');return fc}
+  throw new Error('Keine Verbindung zu den Geodiensten')}
+async function pool(tasks,n){const out=new Array(tasks.length);let i=0;await Promise.all(Array.from({length:Math.min(n,tasks.length)},async()=>{while(i<tasks.length){const k=i++;out[k]=await tasks[k]()}}));return out}
+
+/* ---------- Gemeindeliste ---------- */
+async function loadKgs(force){
+  if(st.kgs&&!force&&ls.get('kgsAt',0)>Date.now()-30*864e5){kgInfo();return}
+  $('#kgInfo').textContent='wird geladen…';
+  try{const fc=await getFC(kgListUrl());
+    st.kgs=fc.features.map(f=>f.properties).map(p=>({c:Number(p.CCAT_CODICE),n:titleCase(p.CCAT_NOME_DE||p.CCAT_NOME_IT),i:titleCase(p.CCAT_NOME_IT||''),g:titleCase(p.CCAT_CAMM_NOME_DE||p.CCAT_CAMM_NOME_IT||'')})).filter(k=>k.c).sort((a,b)=>a.n.localeCompare(b.n,'de'));
+    ls.set('kgs',st.kgs);ls.set('kgsAt',Date.now());kgInfo()}
+  catch(e){$('#kgInfo').textContent='nicht geladen: '+e.message}}
+function kgInfo(){$('#kgInfo').textContent=st.kgs?st.kgs.length+' Katastralgemeinden geladen':''}
+const kgText=k=>k?k.n+' · KG '+k.c:'';
+function findKgs(q){q=q.trim().toLowerCase();if(!st.kgs)return[];if(!q)return st.kgs.slice(0,40);
+  const n=Number(q);return st.kgs.filter(k=>(n&&String(k.c).startsWith(q))||k.n.toLowerCase().includes(q)||k.i.toLowerCase().includes(q)||k.g.toLowerCase().includes(q))
+    .sort((a,b)=>(b.n.toLowerCase().startsWith(q)-a.n.toLowerCase().startsWith(q))||a.n.localeCompare(b.n,'de')).slice(0,40)}
+function showSugg(){const list=findKgs($('#kg').value===kgText(st.kg)?'':$('#kg').value),s=$('#sugg');
+  if(!st.kgs){s.innerHTML='<div class="empty" style="padding:14px">Gemeindeliste wird geladen…</div>';s.style.display='block';return}
+  st.list=list;st.sel=Math.min(Math.max(st.sel,0),list.length-1);
+  s.innerHTML=list.length?list.map((k,i)=>`<button type="button" role="option" data-i="${i}" aria-selected="${i===st.sel}"><span>${esc(k.n)}${k.i&&k.i!==k.n?' <small>'+esc(k.i)+'</small>':''}</span><small>KG ${k.c}${k.g&&k.g!==k.n?' · Gem. '+esc(k.g):''}</small></button>`).join(''):'<div class="empty" style="padding:14px">Keine Katastralgemeinde gefunden</div>';
+  s.style.display='block';$('#kg').setAttribute('aria-expanded','true');s.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'})}
+function hideSugg(){$('#sugg').style.display='none';$('#kg').setAttribute('aria-expanded','false')}
+function pickKg(k){st.kg=k;ls.set('lastKg',k);$('#kg').value=kgText(k);hideSugg();$('#pz').focus()}
+
+/* ---------- Ablauf ---------- */
+const STEPS=['Parzelle im Kataster suchen','Bauleitplan laden','Schutzgebiete und Bindungen laden','Flächen verschneiden'];
+function steps(i,err){const el=$('#steps');el.hidden=false;el.innerHTML=STEPS.map((t,k)=>`<li class="${k<i?'done':k===i?(err?'err':'on'):''}"><i></i>${t}</li>`).join('')}
+function resolveKg(){if(st.kg&&$('#kg').value===kgText(st.kg))return st.kg;const v=$('#kg').value.trim();if(!v)return null;
+  const n=Number(v);if(n&&st.kgs)return st.kgs.find(k=>k.c===n)||{c:n,n:'KG '+n,g:''};if(n)return{c:n,n:'KG '+n,g:''};
+  const f=findKgs(v);return f.length===1||(f[0]&&f[0].n.toLowerCase()===v.toLowerCase())?f[0]:null}
+async function run(){
+  if(st.busy)return;$('#err').textContent='';hideSugg();
+  const kg=resolveKg();if(!kg){$('#err').textContent='Bitte eine Katastralgemeinde aus der Liste wählen.';$('#kg').focus();return}
+  let codes;try{codes=parseParcels($('#pz').value,st.art)}catch(e){$('#err').textContent=e.message;$('#pz').focus();return}
+  if(!codes.length){$('#err').textContent='Bitte mindestens eine Parzellennummer eingeben.';$('#pz').focus();return}
+  if(st.mode==='none'){$('#err').textContent='Keine Verbindung zu den Geodiensten. Siehe Hinweis oben.';return}
+  if(!PC)PC=window.polygonClipping;if(!PC){$('#err').textContent='Rechenbibliothek nicht geladen. Bitte Internetverbindung prüfen und neu öffnen.';return}
+  st.busy=true;$('#go').disabled=true;$('#result').innerHTML='';let step=0;
+  try{
+    steps(0);const pfc=await getFC(parcelUrl(kg.c,codes));
+    const byCode=new Map();for(const f of pfc.features){const p=f.properties;const c=p.PPOL_CODICE;const e=byCode.get(c)||{code:c,geoms:[],kat:0,upd:p.PPOL_DATA_AGGIORNAMENTO};e.geoms.push(f.geometry);e.kat+=Number(p.PPOL_AREA)||0;byCode.set(c,e)}
+    const miss=codes.filter(c=>!byCode.has(c));
+    if(miss.length===codes.length)throw new Error((codes.length>1?'Keine der Parzellen':parcelLabel(codes[0]))+' in KG '+kg.n+' gefunden. Grund- oder Bauparzelle richtig gewählt?');
+    const parcels=codes.filter(c=>byCode.has(c)).map(c=>{const e=byCode.get(c);const o0=e.geoms[0].type==='Polygon'?e.geoms[0].coordinates[0][0]:e.geoms[0].coordinates[0][0][0];const origin=[Math.floor(o0[0]),Math.floor(o0[1])];
+      let mp=[];for(const g of e.geoms)mp=mp.concat(toMP(g,origin));if(e.geoms.length>1){try{mp=PC.union(...mp.map(p=>[p]))}catch{}}return{code:c,mp,origin,kat:e.kat,upd:e.upd}});
+    step=1;steps(1);
+    const bbs=parcels.map(p=>{const b=bboxOf(p.mp);return[b[0]+p.origin[0],b[1]+p.origin[1],b[2]+p.origin[0],b[3]+p.origin[1]]});
+    const bb=[Math.min(...bbs.map(b=>b[0])),Math.min(...bbs.map(b=>b[1])),Math.max(...bbs.map(b=>b[2])),Math.max(...bbs.map(b=>b[3]))];
+    const baseFCs=await pool(BASE.map(([t])=>()=>getFC(layerUrl(t,bb))),4);
+    step=2;steps(2);const ovs=OVER.filter(L=>cfg.ov[L.id]!==false);const overFCs={};
+    await pool(ovs.map(L=>async()=>{try{overFCs[L.id]=await getFC(layerUrl(L.t,bb))}catch(e){overFCs[L.id]=null}}),4);
+    step=3;steps(3);await new Promise(r=>setTimeout(r,30));
+    const results=parcels.map(p=>Object.assign(analyse(PC,p,baseFCs,overFCs,{gemeinde:kg.g||kg.n,minArea:Number(cfg.min)||0}),{upd:p.upd,origin:p.origin}));
+    st.results={kg,results,total:results.length>1?totalOf(results):null,miss,at:new Date(),art:st.art};st.tab=0;
+    steps(4);setTimeout(()=>{$('#steps').hidden=true},900);
+    addHist(kg,codes,results);render();
+    $('#result').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(e){steps(step,true);$('#err').textContent=e.message||String(e)}
+  finally{st.busy=false;$('#go').disabled=false}}
+
+/* ---------- Plan (SVG) ---------- */
+function planSVG(r,W,H,print){
+  if(!r.mp){return ''}
+  const b=bboxOf(r.mp),pad=Math.max(b[2]-b[0],b[3]-b[1])*.12+4,vb=[b[0]-pad,b[1]-pad,b[2]+pad,b[3]+pad];
+  const vw=vb[2]-vb[0],vh=vb[3]-vb[1],k=Math.min(W/vw,H/vh),ox=(W-vw*k)/2,oy=(H-vh*k)/2;
+  const X=x=>(ox+(x-vb[0])*k).toFixed(1),Y=y=>(oy+(vb[3]-y)*k).toFixed(1);
+  const path=mp=>mp.map(p=>p.map(rg=>'M'+rg.map(([x,y])=>X(x)+' '+Y(y)).join('L')+'Z').join('')).join('');
+  const ink=print?'#1d1d1f':'currentColor',bg=print?'#ffffff':'none';
+  const within=g=>bbHit(vb,bboxOf(g));
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Helvetica,Arial,sans-serif">`;
+  s+=`<defs><clipPath id="vc"><rect x="0" y="0" width="${W}" height="${H}" rx="${print?0:10}"/></clipPath>`;
+  r.over.filter(v=>v.area>0).forEach((v,i)=>{s+=`<pattern id="h${i}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.2" height="7" fill="${v.color}"/></pattern>`});
+  s+=`</defs><g clip-path="url(#vc)"><rect width="${W}" height="${H}" fill="${bg}"/>`;
+  for(const c of r.ctx||[])if(within(c.g))s+=`<path d="${path(c.g)}" fill="${zoneColor(c.label)}" fill-opacity="${print?.28:.22}" stroke="${zoneColor(c.label)}" stroke-opacity=".5" stroke-width=".6" fill-rule="evenodd"/>`;
+  for(const p of r.pieces||[])s+=`<path d="${path(p.g)}" fill="${p.color}" stroke="#fff" stroke-opacity=".8" stroke-width=".8" fill-rule="evenodd"/>`;
+  r.over.filter(v=>v.area>0).forEach((v,i)=>{for(const g of v.geoms||[])s+=`<path d="${path(g)}" fill="url(#h${i})" fill-opacity=".85" stroke="${v.color}" stroke-width="1.4" stroke-dasharray="4 3" fill-rule="evenodd"/>`});
+  s+=`<path d="${path(r.mp)}" fill="none" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round" fill-rule="evenodd"/></g>`;
+  // Maßstab + Nordpfeil
+  const nice=[1,2,5,10,20,25,50,100,200,250,500,1000,2000],tgt=(W*.22)/k,len=nice.reduce((a,v)=>v<=tgt?v:a,1),lp=len*k;
+  s+=`<g fill="${ink}" font-size="11"><rect x="14" y="${H-22}" width="${lp.toFixed(1)}" height="4" rx="1"/><text x="14" y="${H-28}">${len>=1000?len/1000+' km':len+' m'}</text></g>`;
+  s+=`<g transform="translate(${W-26} 30)" fill="${ink}"><path d="M0 -14 L7 8 L0 3 L-7 8Z"/><text y="22" text-anchor="middle" font-size="11" font-weight="700">N</text></g>`;
+  return s+'</svg>'}
+
+/* ---------- Ergebnis ---------- */
+function cur(){const R=st.results;if(!R)return null;return st.tab<R.results.length?R.results[st.tab]:R.total}
+function zoneRows(r){
+  const max=Math.max(...r.zones.map(z=>z.pct),1);
+  let h=r.zones.map(z=>`<div class="zr"><div class="n"><i style="background:${z.color}"></i><span>${esc(z.label)}${z.gemeinde?`<small>Plan der Gemeinde ${esc(z.gemeinde)}</small>`:''}</span>${z.link?` <a href="${esc(z.link)}" target="_blank" rel="noopener">DFB</a>`:''}</div><div class="m">${m2(z.area)}</div><div class="p">${pc(z.pct)}</div><div class="bar"><i style="width:${(z.pct/max*100).toFixed(1)}%;background:${z.color}"></i></div></div>`).join('');
+  h+=`<div class="zr sum"><div class="n">Summe</div><div class="m">${m2(r.zones.reduce((s,z)=>s+z.area,0))}</div><div class="p">${pc(r.zones.reduce((s,z)=>s+z.pct,0))}</div></div>`;
+  return h}
+function overRows(r){
+  if(!r.over.length)return '<div class="ovr no"><div class="n">Keine Überlagerungen geprüft</div></div>';
+  return r.over.slice().sort((a,b)=>(b.area>0)-(a.area>0)||b.area-a.area).map(v=>v.area>0
+    ?`<div class="ovr"><div class="n"><i style="background:${v.color}"></i><span>${esc(v.label)}${v.label!==v.group?`<small class="hint" style="display:block">${esc(v.group)}</small>`:''}</span>${v.link?` <a href="${esc(v.link)}" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none;font-size:12.5px">Info</a>`:''}</div><div class="m">${m2(v.area)}</div><div class="p">${pc(v.pct)}</div></div>`
+    :`<div class="ovr no"><div class="n"><i style="background:var(--fill)"></i>${esc(v.group)}</div><div class="m">${v.error?'nicht abrufbar':'nicht betroffen'}</div><div class="p">${v.error?'–':'0,00 %'}</div></div>`).join('')}
+function render(){
+  const R=st.results,el=$('#result');if(!R){el.innerHTML='';return}
+  const r=cur(),kg=R.kg,many=R.results.length>1,hit=r.over.filter(v=>v.area>0);
+  const name=r.total?R.results.map(x=>parcelLabel(x.code)).join(', '):parcelLabel(r.code);
+  const cover=r.zones.filter(z=>!z.none).reduce((s,z)=>s+z.area,0)/r.area*100;
+  el.innerHTML=`<div class="res"><div class="rhead"><h2>${esc(name)}<small>KG ${esc(kg.n)} (${kg.c})${kg.g?' · Gemeinde '+esc(kg.g):''} · abgefragt ${R.at.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})}</small></h2>
+    <button class="btn g s" id="copy" type="button">Kopieren</button><button class="btn g s xb" id="xdocx" type="button">Word</button><button class="btn g s xb" id="xpdf" type="button">PDF</button><button class="btn s xb" id="xboth" type="button">Word + PDF</button></div>
+    ${R.miss.length?`<p class="err" style="margin-top:0">Nicht gefunden: ${esc(R.miss.map(parcelLabel).join(', '))}</p>`:''}
+    ${many?`<div class="tabs">${R.results.map((x,i)=>`<button type="button" data-tab="${i}" aria-pressed="${i===st.tab}">${esc(parcelLabel(x.code))}</button>`).join('')}<button type="button" data-tab="${R.results.length}" aria-pressed="${st.tab===R.results.length}">Gesamt</button></div>`:''}
+    <div class="tiles"><div class="card tile"><span>Fläche (grafisch)</span><b>${m2(r.area,1)}</b></div><div class="card tile"><span>Widmungen</span><b>${r.zones.filter(z=>!z.none).length}</b></div><div class="card tile"><span>Überlagerungen</span><b>${hit.length?hit.length:'keine'}</b></div><div class="card tile"><span>im Plan gewidmet</span><b>${nf(Math.min(100,cover),1)} %</b></div></div>
+    <div class="sheet">${r.total?'':`<div class="card plan"><div class="fig" id="fig"></div><div class="legend">${r.zones.map(z=>`<span><i style="background:${z.color}"></i>${esc(z.label)}</span>`).join('')}${hit.map(v=>`<span><i style="background:repeating-linear-gradient(45deg,${v.color} 0 2px,transparent 2px 5px);border:1px dashed ${v.color}"></i>${esc(v.group)}</span>`).join('')}</div></div>`}
+      <div style="${r.total?'grid-column:1/-1':''}"><div class="card tbl"><h3>Flächenwidmung</h3>${zoneRows(r)}</div><div class="card ov"><h3>Überlagerungen und Schutzgebiete</h3>${overRows(r)}</div></div></div>
+    <p class="foot">Katasterfläche laut Datenbank: ${m2(r.kat,2)}${Math.abs(r.kat-r.area)>0.5?' (grafisch '+m2(r.area,2)+')':''}. ${r.hiddenArea>0.005?'Splitterflächen unter '+nf(cfg.min,1)+' m² ('+m2(r.hiddenArea,2)+') sind nicht ausgewiesen; die Prozente beziehen sich auf die ausgewiesenen Flächen. ':''}Quelle: Geodienste der Autonomen Provinz Bozen (Kataster, Bauleitpläne, Landschaftsplan, Gefahrenzonenpläne). Rechtsverbindlich ist der genehmigte Plan der Gemeinde.</p></div>`;
+  const f=$('#fig');if(f){const bb=bboxOf(r.mp),asp=(bb[3]-bb[1])/Math.max(1,bb[2]-bb[0]);f.style.height=Math.round(Math.max(300,Math.min(640,(f.clientWidth||480)*Math.min(1.5,Math.max(.6,asp)))))+'px';const draw=()=>{f.innerHTML=planSVG(r,f.clientWidth||520,f.clientHeight||360,false)};draw();if(window.ResizeObserver){if(st.ro)st.ro.disconnect();st.ro=new ResizeObserver(draw);st.ro.observe(f)}}}
+
+/* ---------- Kopieren (für Word/Excel) ---------- */
+function tableText(r){const R=st.results;const L=['Flächenwidmung\t'+(r.total?R.results.map(x=>parcelLabel(x.code)).join(', '):parcelLabel(r.code))+'\tKG '+R.kg.n+' ('+R.kg.c+')','Widmung\tFläche m²\tAnteil %'];
+  r.zones.forEach(z=>L.push(z.label+(z.gemeinde?' (Plan Gemeinde '+z.gemeinde+')':'')+'\t'+nf(z.area,1)+'\t'+nf(z.pct,2)));
+  L.push('Summe\t'+nf(r.zones.reduce((s,z)=>s+z.area,0),1)+'\t100,00','','Überlagerung\tFläche m²\tAnteil %');
+  r.over.forEach(v=>L.push((v.area>0?v.label:v.group)+'\t'+nf(v.area,1)+'\t'+(v.error?'nicht abrufbar':nf(v.pct||0,2))));return L.join('\n')}
+
+/* ---------- PDF ---------- */
+let jsPDFp=null;
+function loadJsPDF(){if(window.jspdf)return Promise.resolve(window.jspdf.jsPDF);if(!jsPDFp)jsPDFp=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';s.onload=()=>res(window.jspdf.jsPDF);s.onerror=()=>{jsPDFp=null;rej(new Error('PDF-Bibliothek nicht ladbar'))};document.head.appendChild(s)});return jsPDFp}
+function svgPng(svg,w,h,fmt,sc=2.5){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=w*sc;c.height=h*sc;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.scale(sc,sc);x.drawImage(img,0,0,w,h);try{res(fmt==='png'?c.toDataURL('image/png'):c.toDataURL('image/jpeg',.92))}catch(e){rej(e)}};img.onerror=()=>rej(new Error('Plangrafik'));img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
+const pt=s=>String(s??'').replace(/[^\x20-\x7E\xA0-\xFF€–—…‘’‚“”„•]/g,'?');
+const mix=(a,b,t)=>{const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const A=p(a),B=p(b);return'#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+async function makePDF(){
+  const J=await loadJsPDF(),doc=new J({unit:'mm',format:'a4'}),R=st.results;
+  const W=210,PH=297,M=16,CW=W-2*M,BOT=PH-18;let y=0;
+  const T=(s,x,yy,o)=>{s=pt(s);if(!s.includes('²'))return doc.text(s,x,yy,o);
+    const fs=doc.getFontSize(),parts=s.split('²'),sw=p=>doc.getTextWidth(p);let w=0;parts.forEach((p,i)=>{w+=sw(p);if(i<parts.length-1){doc.setFontSize(fs*.62);w+=sw('2');doc.setFontSize(fs)}});
+    let cx=o&&o.align==='right'?x-w:o&&o.align==='center'?x-w/2:x;parts.forEach((p,i)=>{doc.text(p,cx,yy);cx+=sw(p);if(i<parts.length-1){doc.setFontSize(fs*.62);doc.text('2',cx,yy-fs*.3528*.36);cx+=sw('2');doc.setFontSize(fs)}})};
+  const font=(sz,stl='normal',c='#1c1c1e')=>{doc.setFont('helvetica',stl);doc.setFontSize(sz);doc.setTextColor(c)};
+  const fit=(s,w)=>{s=pt(s);if(doc.getTextWidth(s)<=w)return s;while(s.length>1&&doc.getTextWidth(s+'…')>w)s=s.slice(0,-1);return s+'…'};
+  const ensure=h=>{if(y+h>BOT){doc.addPage();y=M+2;return true}return false};
+  const names=R.results.map(x=>parcelLabel(x.code)).join(', ');
+  for(let i=0;i<60;i++){doc.setFillColor(mix('#0A84FF','#5E5CE6',i/59));doc.rect(i*W/60,0,W/60+.4,46,'F')}
+  font(24,'bold','#ffffff');T('Flächenwidmung',M,21);
+  font(11,'normal','#ffffff');T(fit(names,CW-50),M,29);T('KG '+R.kg.n+' ('+R.kg.c+')'+(R.kg.g?'  ·  Gemeinde '+R.kg.g:''),M,35.5);
+  await logoReady;let lw=null,lg=null;try{lw=tintLogo('#ffffff',360).toDataURL('image/png');lg=tintLogo('#8e8e93',120).toDataURL('image/png')}catch{}
+  if(lw)doc.addImage(lw,'PNG',W-M-27,9.5,27,27,undefined,'FAST');const ox=lw?W-M-31:W-M;
+  font(9.5,'bold','#ffffff');T(cfg.o1||'',ox,20,{align:'right'});font(8.5,'normal','#ffffff');T(cfg.o2||'',ox,25,{align:'right'});
+  y=54;
+  const all=R.total||R.results[0],hitAll=all.over.filter(v=>v.area>0);
+  const k=[['Fläche gesamt',m2(all.area,1)],['Parzellen',String(R.results.length)],['Widmungen',String(all.zones.filter(z=>!z.none).length)],['Überlagerungen',hitAll.length?String(hitAll.length):'keine']];
+  const kw=(CW-9)/4;k.forEach(([l,v],i)=>{const x=M+i*(kw+3);doc.setFillColor('#F2F2F7');doc.roundedRect(x,y,kw,21,3,3,'F');font(8,'normal','#6e6e73');T(l,x+4,y+7);font(15,'bold');T(v,x+4,y+16)});
+  y+=29;
+  const table=(r)=>{
+    const head=(t)=>{doc.setFillColor('#1c1c1e');doc.roundedRect(M,y,CW,8,2,2,'F');font(8.5,'bold','#ffffff');T(t,M+3,y+5.4);T('Fläche m²',M+CW-32,y+5.4,{align:'right'});T('Anteil',M+CW-3,y+5.4,{align:'right'});y+=9};
+    ensure(20);head('Flächenwidmung');
+    r.zones.forEach((z,i)=>{if(ensure(8))head('Flächenwidmung');if(i%2){doc.setFillColor('#F7F7FA');doc.rect(M,y,CW,7.5,'F')}doc.setFillColor(z.color);doc.roundedRect(M+2,y+2,3.5,3.5,1,1,'F');font(9);T(fit(z.label+(z.gemeinde?' (Plan Gemeinde '+z.gemeinde+')':''),CW-80),M+8,y+5);T(nf(z.area,1),M+CW-32,y+5,{align:'right'});font(9,'bold');T(pc(z.pct),M+CW-3,y+5,{align:'right'});y+=7.5});
+    ensure(9);doc.setDrawColor('#1c1c1e');doc.setLineWidth(.4);doc.line(M,y+.5,M+CW,y+.5);font(9.5,'bold');T('Summe',M+8,y+6);T(nf(r.zones.reduce((s,z)=>s+z.area,0),1),M+CW-32,y+6,{align:'right'});T('100,00 %',M+CW-3,y+6,{align:'right'});y+=12;
+    ensure(20);head('Überlagerungen und Schutzgebiete');
+    const ov=r.over.filter(v=>v.area>0).sort((a,b)=>b.area-a.area),no=r.over.filter(v=>!(v.area>0));
+    if(!ov.length){font(9,'normal','#3a3a3c');T('Keine Überlagerung mit den geprüften Schutzgebieten und Bindungen.',M+3,y+5);y+=8}
+    ov.forEach((v,i)=>{if(ensure(8))head('Überlagerungen und Schutzgebiete');if(i%2){doc.setFillColor('#F7F7FA');doc.rect(M,y,CW,7.5,'F')}
+      const on=v.area>0;doc.setFillColor(on?v.color:'#D1D1D6');doc.roundedRect(M+2,y+2,3.5,3.5,1,1,'F');font(9,'normal',on?'#1c1c1e':'#8e8e93');
+      T(fit(on?(v.label===v.group?v.label:v.group+': '+v.label):v.group,CW-80),M+8,y+5);T(on?nf(v.area,1):(v.error?'nicht abrufbar':'nicht betroffen'),M+CW-32,y+5,{align:'right'});font(9,on?'bold':'normal',on?'#1c1c1e':'#8e8e93');T(on?pc(v.pct):'0,00 %',M+CW-3,y+5,{align:'right'});y+=7.5});
+    const nb=no.filter(v=>!v.error).map(v=>v.group),na=no.filter(v=>v.error).map(v=>v.group);
+    if(nb.length){font(8,'normal','#6e6e73');const ln=doc.splitTextToSize(pt('Nicht betroffen (0,00 %): '+nb.join(', ')+'.'),CW-6);ensure(ln.length*3.6+3);doc.text(ln,M+3,y+4.5);y+=ln.length*3.6+2}
+    if(na.length){font(8,'normal','#FF3B30');const ln=doc.splitTextToSize(pt('Nicht abrufbar, bitte manuell prüfen: '+na.join(', ')+'.'),CW-6);ensure(ln.length*3.6+3);doc.text(ln,M+3,y+4.5);y+=ln.length*3.6+2}
+    y+=6};
+  for(const r of R.results){
+    ensure(110);font(14,'bold');T(parcelLabel(r.code),M,y+6);font(9,'normal','#8e8e93');T('grafische Fläche '+m2(r.area,1)+'  ·  Katasterfläche '+m2(r.kat,2),M+doc.getTextWidth(pt(parcelLabel(r.code)))*14/9+4,y+6);y+=11;
+    const ph=Math.min(95,Math.max(60,CW*0.55));const w=900,h=Math.round(900*ph/CW);
+    try{const img=await svgPng(planSVG(r,w,h,true),w,h);doc.setDrawColor('#E5E5EA');doc.setLineWidth(.3);doc.roundedRect(M,y,CW,ph,2,2,'S');doc.addImage(img,'JPEG',M+.3,y+.3,CW-.6,ph-.6,undefined,'FAST')}catch{}
+    y+=ph+4;let lx=M;font(7.5,'normal','#3a3a3c');for(const z of r.zones){const tw=doc.getTextWidth(pt(z.label))+8;if(lx+tw>M+CW){lx=M;y+=5}doc.setFillColor(z.color);doc.roundedRect(lx,y,3,3,.8,.8,'F');T(z.label,lx+4.2,y+2.6);lx+=tw}y+=9;
+    table(r)}
+  if(R.total){ensure(40);font(14,'bold');T('Gesamt aller Parzellen',M,y+6);y+=11;table(R.total)}
+  ensure(cfg.sig?58:34);font(8.5,'bold','#3a3a3c');T('Hinweise',M,y+4);font(8,'normal','#6e6e73');
+  const notes=doc.splitTextToSize(pt('Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+R.at.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.'),CW);
+  doc.text(notes,M,y+9);y+=9+notes.length*3.6+4;
+  if(cfg.sig){ensure(26);y+=8;font(9.5);T((cfg.ort||'')+', '+new Date().toLocaleDateString('de-DE'),M,y+6);doc.setDrawColor('#1c1c1e');doc.setLineWidth(.3);doc.line(M+CW-70,y+6,M+CW,y+6);font(8,'normal','#6e6e73');T('Der Techniker',M+CW-70,y+10.5);y+=16}
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor('#E5E5EA');doc.setLineWidth(.3);doc.line(M,PH-12,W-M,PH-12);if(lg)doc.addImage(lg,'PNG',M,PH-10.6,6.5,6.5,undefined,'FAST');font(7.5,'normal','#8e8e93');T((cfg.o1||'')+'  ·  Flächenwidmung KG '+R.kg.n+'  ·  erstellt am '+new Date().toLocaleDateString('de-DE')+' '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),lg?M+8.5:M,PH-6.6);T('Seite '+i+' von '+n,W-M,PH-6.6,{align:'right'})}
+  return{doc}}
+/* ---------- Word ---------- */
+let docxP=null;
+function loadDocx(){if(window.docx)return Promise.resolve(window.docx);if(!docxP)docxP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/docx@9.5.1/dist/index.iife.js';s.onload=()=>res(window.docx);s.onerror=()=>{docxP=null;rej(new Error('Word-Bibliothek nicht ladbar'))};document.head.appendChild(s)});return docxP}
+const u8=dataUrl=>{const b=atob(dataUrl.split(',')[1]);return Uint8Array.from(b,c=>c.charCodeAt(0))};
+const baseName=()=>{const R=st.results;return('Flaechenwidmung_KG_'+R.kg.n+'_'+R.results.map(x=>parcelLabel(x.code)).join('_')).replace(/[^\wäöüÄÖÜß.-]+/g,'_').replace(/_+/g,'_').slice(0,120)};
+async function makeDOCX(){
+  const D=await loadDocx(),R=st.results;
+  const{Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,ShadingType,BorderStyle,AlignmentType,ImageRun,Footer,PageNumber,TabStopType,VerticalAlign,TableLayoutType}=D;
+  const F='Arial',CW=9638,hx=c=>c.replace('#','').toUpperCase();
+  const run=(t,o={})=>new TextRun(Object.assign({text:String(t??''),font:F,size:20},o));
+  const p=(children,o={})=>new Paragraph(Object.assign({children:Array.isArray(children)?children:[children],spacing:{before:0,after:80}},o));
+  const NB={top:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},bottom:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},left:{style:BorderStyle.NONE,size:0,color:'FFFFFF'},right:{style:BorderStyle.NONE,size:0,color:'FFFFFF'}};
+  const cell=(children,w,o={})=>new TableCell(Object.assign({children:Array.isArray(children)?children:[children],width:{size:w,type:WidthType.DXA},borders:NB,margins:{top:70,bottom:70,left:110,right:110},verticalAlign:VerticalAlign.CENTER},o));
+  const sh=c=>({type:ShadingType.CLEAR,color:'auto',fill:hx(c)});
+  const tbl=(rows,cols)=>new Table({rows,columnWidths:cols,width:{size:CW,type:WidthType.DXA},layout:TableLayoutType.FIXED,borders:{top:NB.top,bottom:NB.bottom,left:NB.left,right:NB.right,insideHorizontal:NB.top,insideVertical:NB.top}});
+  await logoReady;let lw=null,lg=null;try{lw=u8(tintLogo('#ffffff',300).toDataURL('image/png'));lg=u8(tintLogo('#8e8e93',100).toDataURL('image/png'))}catch{}
+  const names=R.results.map(x=>parcelLabel(x.code)).join(', '),at=R.at.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'});
+  const kids=[];
+  // Kopfband
+  kids.push(tbl([new TableRow({children:[
+    cell([p(run('Flächenwidmung',{bold:true,size:44,color:'FFFFFF'}),{spacing:{after:60}}),p(run(names,{size:22,color:'FFFFFF'}),{spacing:{after:20}}),p(run('KG '+R.kg.n+' ('+R.kg.c+')'+(R.kg.g?'  ·  Gemeinde '+R.kg.g:''),{size:22,color:'FFFFFF'}),{spacing:{after:0}})],5238,{shading:sh('#2F7CF6'),margins:{top:260,bottom:260,left:280,right:110}}),
+    cell([p(run(cfg.o1||'',{bold:true,size:18,color:'FFFFFF'}),{alignment:AlignmentType.RIGHT,spacing:{after:20}}),p(run(cfg.o2||'',{size:16,color:'FFFFFF'}),{alignment:AlignmentType.RIGHT,spacing:{after:0}})],3200,{shading:sh('#4A6CF0')}),
+    cell(lw?[p(new ImageRun({type:'png',data:lw,transformation:{width:68,height:68}}),{alignment:AlignmentType.CENTER,spacing:{after:0}})]:[p(run(''))],1200,{shading:sh('#5B5FE6')})]})],[5238,3200,1200]));
+  kids.push(p(run(''),{spacing:{after:120}}));
+  // Kennzahlen
+  const all=R.total||R.results[0],hitAll=all.over.filter(v=>v.area>0);
+  const K=[['Fläche gesamt',m2(all.area,1)],['Parzellen',String(R.results.length)],['Widmungen',String(all.zones.filter(z=>!z.none).length)],['Überlagerungen',hitAll.length?String(hitAll.length):'keine']];
+  const WB={top:{style:BorderStyle.SINGLE,size:24,color:'FFFFFF'},bottom:{style:BorderStyle.SINGLE,size:24,color:'FFFFFF'},left:{style:BorderStyle.SINGLE,size:24,color:'FFFFFF'},right:{style:BorderStyle.SINGLE,size:24,color:'FFFFFF'}};
+  kids.push(tbl([new TableRow({children:K.map(([l,v])=>cell([p(run(l,{size:16,color:'6E6E73'}),{spacing:{after:40}}),p(run(v,{bold:true,size:28}),{spacing:{after:0}})],2409,{shading:sh('#F2F2F7'),borders:WB,margins:{top:140,bottom:140,left:160,right:110}}))})],[2410,2409,2410,2409]));
+  const COLS=[5838,2000,1800];
+  const head=t=>new TableRow({tableHeader:true,children:[cell(p(run(t,{bold:true,size:18,color:'FFFFFF'}),{spacing:{after:0}}),COLS[0],{shading:sh('#1C1C1E')}),cell(p(run('Fläche m²',{bold:true,size:18,color:'FFFFFF'}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[1],{shading:sh('#1C1C1E')}),cell(p(run('Anteil',{bold:true,size:18,color:'FFFFFF'}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[2],{shading:sh('#1C1C1E')})]});
+  const line=(label,color,a,pct,i,o={})=>new TableRow({cantSplit:true,children:[
+    cell(p([run('■  ',{color:hx(color),size:22}),run(label,{bold:!!o.bold})],{spacing:{after:0}}),COLS[0],i%2?{shading:sh('#F7F7FA')}:{}),
+    cell(p(run(a,{bold:!!o.bold,color:o.grey?'8E8E93':'1C1C1E'}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[1],i%2?{shading:sh('#F7F7FA')}:{}),
+    cell(p(run(pct,{bold:!o.grey}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[2],i%2?{shading:sh('#F7F7FA')}:{})]});
+  const sumRow=(a)=>{const TB={top:{style:BorderStyle.SINGLE,size:8,color:'1C1C1E'},bottom:NB.bottom,left:NB.left,right:NB.right};return new TableRow({children:[cell(p(run('Summe',{bold:true}),{spacing:{after:0},indent:{left:300}}),COLS[0],{borders:TB}),cell(p(run(nf(a,1),{bold:true}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[1],{borders:TB}),cell(p(run('100,00 %',{bold:true}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[2],{borders:TB})]})};
+  const tables=r=>{
+    kids.push(tbl([head('Flächenwidmung'),...r.zones.map((z,i)=>line(z.label+(z.gemeinde?' (Plan Gemeinde '+z.gemeinde+')':''),z.color,nf(z.area,1),pc(z.pct),i)),sumRow(r.zones.reduce((s,z)=>s+z.area,0))],COLS));
+    kids.push(p(run(''),{spacing:{after:120}}));
+    const ov=r.over.filter(v=>v.area>0).sort((a,b)=>b.area-a.area),no=r.over.filter(v=>!(v.area>0));
+    const rows=[head('Überlagerungen und Schutzgebiete')];
+    if(ov.length)ov.forEach((v,i)=>rows.push(line(v.label===v.group?v.label:v.group+': '+v.label,v.color,nf(v.area,1),pc(v.pct),i)));
+    else rows.push(new TableRow({children:[cell(p(run('Keine Überlagerung mit den geprüften Schutzgebieten und Bindungen.'),{spacing:{after:0}}),CW,{columnSpan:3})]}));
+    kids.push(tbl(rows,COLS));
+    const nb=no.filter(v=>!v.error).map(v=>v.group),na=no.filter(v=>v.error).map(v=>v.group);
+    if(nb.length)kids.push(p(run('Nicht betroffen (0,00 %): '+nb.join(', ')+'.',{size:17,color:'6E6E73'}),{spacing:{before:80,after:40}}));
+    if(na.length)kids.push(p(run('Nicht abrufbar, bitte manuell prüfen: '+na.join(', ')+'.',{size:17,color:'FF3B30'}),{spacing:{before:40,after:40}}));
+    kids.push(p(run(''),{spacing:{after:160}}))};
+  for(const r of R.results){
+    kids.push(p([run(parcelLabel(r.code),{bold:true,size:30}),run('    grafische Fläche '+m2(r.area,1)+'  ·  Katasterfläche '+m2(r.kat,2),{size:17,color:'8E8E93'})],{spacing:{before:280,after:120},keepNext:true}));
+    try{const w=900,h=Math.round(900*.55);const img=await svgPng(planSVG(r,w,h,true),w,h,'png',2);
+      kids.push(p(new ImageRun({type:'png',data:u8(img),transformation:{width:642,height:Math.round(642*h/w)}}),{spacing:{after:60},keepNext:true}))}catch{}
+    kids.push(p(r.zones.flatMap(z=>[run('■ ',{color:hx(z.color),size:18}),run(z.label+'      ',{size:16,color:'3A3A3C'})]),{spacing:{after:160}}));
+    tables(r)}
+  if(R.total){kids.push(p(run('Gesamt aller Parzellen',{bold:true,size:30}),{spacing:{before:280,after:120},keepNext:true}));tables(R.total)}
+  kids.push(p(run('Hinweise',{bold:true,size:18,color:'3A3A3C'}),{spacing:{before:120,after:40},keepNext:true}));
+  kids.push(p(run('Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+at+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.',{size:17,color:'6E6E73'}),{spacing:{after:200}}));
+  if(cfg.sig){const TB={top:{style:BorderStyle.SINGLE,size:6,color:'1C1C1E'},bottom:NB.bottom,left:NB.left,right:NB.right};
+    kids.push(p(run(''),{spacing:{after:300}}));
+    kids.push(tbl([new TableRow({cantSplit:true,children:[cell(p(run((cfg.ort||'')+', '+new Date().toLocaleDateString('de-DE')),{spacing:{after:0}}),4638),cell(p(run(''),{spacing:{after:0}}),1000),cell(p(run('Der Techniker',{size:16,color:'6E6E73'}),{spacing:{after:0}}),4000,{borders:TB,verticalAlign:VerticalAlign.TOP})]})],[4638,1000,4000]))}
+  const footer=new Footer({children:[new Paragraph({border:{top:{style:BorderStyle.SINGLE,size:4,color:'E5E5EA',space:6}},tabStops:[{type:TabStopType.RIGHT,position:CW}],children:[
+    ...(lg?[new ImageRun({type:'png',data:lg,transformation:{width:18,height:18}}),run('  ',{size:15})]:[]),
+    run((cfg.o1||'')+'  ·  Flächenwidmung KG '+R.kg.n+'  ·  erstellt am '+new Date().toLocaleDateString('de-DE')+' '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),{size:15,color:'8E8E93'}),
+    run('\tSeite ',{size:15,color:'8E8E93'}),new TextRun({children:[PageNumber.CURRENT],font:F,size:15,color:'8E8E93'}),run(' von ',{size:15,color:'8E8E93'}),new TextRun({children:[PageNumber.TOTAL_PAGES],font:F,size:15,color:'8E8E93'})]})]});
+  const doc=new Document({creator:cfg.o1||'',title:'Flächenwidmung '+names+' KG '+R.kg.n,styles:{default:{document:{run:{font:F,size:20}}}},
+    sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1000,bottom:1134,left:1134,right:1134,footer:500}}},footers:{default:footer},children:kids}]});
+  return{doc,Packer}}
+
+/* ---------- Speichern ---------- */
+async function writeOut(fn,b64,blob){
+  if(desk?.fs){const dir=cfg.dir||DEF.dir;await desk.fs.mkdir(dir,{recursive:true}).catch(()=>{});const p=dir.replace(/[\/\\]$/,'')+'/'+fn;await desk.fs.writeFile(p,b64,'base64');return p}
+  if(dl){await dl.save({filename:fn,data:blob});return fn}
+  if(st.mode==='web'){st.ready.push(new File([blob],fn,{type:fn.endsWith('.pdf')?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));return fn}
+  throw new Error('Speichern ist nur in der Desktop-App möglich')}
+async function exportFiles(kinds,btn){
+  const old=btn.textContent;document.querySelectorAll('.xb').forEach(b=>b.disabled=true);btn.textContent='Erstelle…';const done=[];st.ready=[];
+  try{const bn=baseName();
+    if(kinds.includes('docx')){const{doc,Packer}=await makeDOCX();const b64=await Packer.toBase64String(doc);done.push(await writeOut(bn+'.docx',b64,await Packer.toBlob(doc)))}
+    if(kinds.includes('pdf')){const{doc}=await makePDF();done.push(await writeOut(bn+'.pdf',doc.output('datauristring').split(',')[1],doc.output('blob')))}
+    if(desk?.fs){toast((done.length>1?'Word und PDF':kinds[0]==='pdf'?'PDF':'Word-Datei')+' gespeichert in '+(cfg.dir||DEF.dir));
+      if(kinds.length===1&&kinds[0]==='pdf')desk.shell.openPath(done[0]).catch(()=>{});else desk.shell.showItemInFolder(done[0]).catch(()=>{})}
+    else if(st.mode==='web')shareSheet();else toast('Bereitgestellt')}
+  catch(e){if(!(e&&e.code==='declined'))toast('Export nicht möglich: '+(e.message||e))}
+  finally{document.querySelectorAll('.xb').forEach(b=>b.disabled=false);btn.textContent=old}}
+
+/* ---------- Teilen (iPad / Browser) ---------- */
+function shareSheet(){const files=st.ready||[];if(!files.length)return;let m=$('#share');if(!m){m=document.createElement('div');m.id='share';document.body.appendChild(m)}
+  const canShare=!!(navigator.canShare&&navigator.canShare({files}));
+  m.innerHTML=`<div class="scrim"></div><div class="sheet2 card" role="dialog" aria-modal="true" aria-labelledby="shT"><h3 id="shT">${files.length>1?'Word und PDF sind bereit':files[0].name.endsWith('.pdf')?'PDF ist bereit':'Word-Datei ist bereit'}</h3>
+    <p class="hint">${files.map(f=>esc(f.name)).join('<br>')}</p>
+    ${canShare?'<button class="btn" id="shGo" type="button" style="width:100%">Teilen oder in Dateien sichern</button>':''}
+    <div class="acts" style="margin-top:10px">${files.map((f,i)=>`<button class="btn g s" data-dl="${i}" type="button">${f.name.endsWith('.pdf')?'PDF laden':'Word laden'}</button>`).join('')}<button class="btn g s" id="shX" type="button" style="margin-left:auto">Schließen</button></div></div>`;
+  m.hidden=false}
+function dlFile(f){const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
+document.addEventListener('click',e=>{const t=e.target.closest('#shGo,#shX,[data-dl],.scrim');if(!t)return;
+  if(t.id==='shGo')navigator.share({files:st.ready,title:'Flächenwidmung'}).then(()=>{$('#share').hidden=true},()=>{});
+  else if(t.dataset.dl!==undefined)dlFile(st.ready[Number(t.dataset.dl)]);else $('#share').hidden=true});
+
+/* ---------- Verlauf ---------- */
+function addHist(kg,codes,results){const h=ls.get('hist',[]).filter(x=>!(x.kg.c===kg.c&&x.codes.join()===codes.join()));
+  const top=results[0].zones[0];h.unshift({kg,codes,at:Date.now(),sum:top?top.label+' '+pc(top.pct):''});ls.set('hist',h.slice(0,40))}
+function renderHist(){const h=ls.get('hist',[]);$('#hist').innerHTML=h.length?h.map((x,i)=>`<button class="nav" style="padding:12px 16px;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px" data-h="${i}"><b style="font-weight:600">${esc(x.codes.map(parcelLabel).join(', '))}</b><span class="hint">${new Date(x.at).toLocaleDateString('de-DE')}</span><span class="hint">KG ${esc(x.kg.n)} (${x.kg.c}) · ${esc(x.sum)}</span></button>`).join('<div style="border-top:1px solid var(--sep);margin-left:16px"></div>'):'<div class="empty">Noch keine Abfragen</div>'}
+
+/* ---------- Einstellungen ---------- */
+function renderSet(){$('#s_o1').value=cfg.o1;$('#s_o2').value=cfg.o2;$('#s_ort').value=cfg.ort;$('#s_dir').value=cfg.dir;$('#s_min').value=cfg.min;$('#s_sig').checked=!!cfg.sig;
+  const seen=new Set();$('#ovset').innerHTML=OVER.filter(L=>!seen.has(L.g)&&seen.add(L.g)).map(L=>`<div class="row"><label for="ov_${L.id}">${esc(L.g)}</label><label class="chk"><input type="checkbox" class="sw" id="ov_${L.id}" data-ov="${L.id}" ${cfg.ov[L.id]!==false?'checked':''}></label></div>`).join('');kgInfo()}
+function saveCfg(){ls.set('cfg',cfg)}
+
+/* ---------- UI ---------- */
+let tt;function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');t.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(28,28,30,.92);color:#fff;padding:10px 18px;border-radius:980px;font-size:14px;z-index:50;backdrop-filter:blur(12px);max-width:90vw;text-align:center';document.body.appendChild(t)}t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3200)}
+function view(v){for(const s of ['abfrage','verlauf','einstellungen'])$('#v-'+s).hidden=s!==v;document.querySelectorAll('.nav[data-view]').forEach(b=>b.setAttribute('aria-current',b.dataset.view===v));if(v==='verlauf')renderHist();if(v==='einstellungen')renderSet();ls.set('view',v)}
+document.addEventListener('click',e=>{const t=e.target.closest('button,[data-i]');if(!t)return;
+  if(t.dataset.view)view(t.dataset.view);
+  else if(t.dataset.art){st.art=t.dataset.art;document.querySelectorAll('[data-art]').forEach(b=>b.setAttribute('aria-pressed',b===t))}
+  else if(t.dataset.i!==undefined&&t.closest('#sugg'))pickKg(st.list[Number(t.dataset.i)]);
+  else if(t.id==='go')run();
+  else if(t.dataset.tab!==undefined){st.tab=Number(t.dataset.tab);render()}
+  else if(t.id==='xdocx')exportFiles(['docx'],t);else if(t.id==='xpdf')exportFiles(['pdf'],t);else if(t.id==='xboth')exportFiles(['docx','pdf'],t);
+  else if(t.id==='copy'){navigator.clipboard.writeText(tableText(cur())).then(()=>toast('Tabelle kopiert – in Word oder Excel einfügen'),()=>toast('Kopieren nicht möglich'))}
+  else if(t.dataset.h!==undefined){const x=ls.get('hist',[])[Number(t.dataset.h)];if(x){st.kg=x.kg;$('#kg').value=kgText(x.kg);const bp=x.codes.every(c=>c.startsWith('.'));st.art=bp?'bp':'gp';document.querySelectorAll('[data-art]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.art===st.art));$('#pz').value=x.codes.map(c=>bp?c.slice(1):c).join(', ');view('abfrage');run()}}
+  else if(t.id==='reloadKg')loadKgs(true);
+  else if(t.id==='grant')grant();
+  else if(t.id==='manage')desk.permissions.manage().then(initConn).catch(()=>{});
+  else if(t.id==='install')desk.install.request().then(s=>{if(s==='installed')toast('Wird installiert – danach die App „Flächenwidmung“ öffnen')}).catch(()=>{});
+  else if(t.id==='openApp')desk.install.open?.().catch(()=>{});
+});
+document.addEventListener('mousedown',e=>{if(!e.target.closest('#sugg')&&e.target.id!=='kg')hideSugg()});
+$('#kg').addEventListener('focus',()=>{if($('#kg').value===kgText(st.kg))$('#kg').select();st.sel=0;showSugg()});
+$('#kg').addEventListener('input',()=>{st.sel=0;showSugg()});
+$('#kg').addEventListener('keydown',e=>{const open=$('#sugg').style.display==='block';
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!open)return showSugg();st.sel=Math.max(0,Math.min((st.list||[]).length-1,st.sel+(e.key==='ArrowDown'?1:-1)));showSugg()}
+  else if(e.key==='Enter'){e.preventDefault();if(open&&st.list&&st.list[st.sel])pickKg(st.list[st.sel]);else run()}
+  else if(e.key==='Escape')hideSugg();else if(e.key==='Tab'&&open&&st.list&&st.list[st.sel]&&$('#kg').value!==kgText(st.kg))pickKg(st.list[st.sel])});
+$('#pz').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();run()}});
+$('#qform').addEventListener('submit',e=>{e.preventDefault();run()});
+document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'&&st.results){e.preventDefault();exportFiles(['docx','pdf'],$('#xboth'))}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.ov){cfg.ov[t.dataset.ov]=t.checked;OVER.filter(L=>L.g===OVER.find(x=>x.id===t.dataset.ov).g).forEach(L=>cfg.ov[L.id]=t.checked);saveCfg()}
+  else if(t.id==='s_sig'){cfg.sig=t.checked;saveCfg()}});
+document.addEventListener('input',e=>{const m={s_o1:'o1',s_o2:'o2',s_ort:'ort',s_dir:'dir',s_min:'min'}[e.target.id];if(m){cfg[m]=m==='min'?Math.max(0,Number(e.target.value)||0):e.target.value;saveCfg()}});
+
+/* ---------- Start ---------- */
+function notice(h){$('#notice').innerHTML=h?`<div class="card notice">${h}</div>`:''}
+async function grant(){try{const r=await desk.permissions.request(['full-access']);if(r['full-access']==='granted'){notice('');await initConn()}else if(r['full-access']==='denied')notice('<p>Der Zugriff wurde abgelehnt. Ohne ihn kann die App die Geodienste nicht abfragen.</p><button class="btn s" id="manage" type="button">Berechtigungen</button>')}catch(e){toast('Berechtigung nicht möglich: '+e.message)}}
+async function initConn(){
+  if(!window.claude?.use){setConn('web','Direkt verbunden');notice('');loadKgs();return}
+  if(desk?.childProcess){const s=await desk.permissions.state('full-access').catch(()=>'unavailable');
+    if(s==='granted'){st.curl=(await desk.os.platform().catch(()=>''))==='win32'?'curl.exe':'curl';setConn('desk','Desktop-App · direkt verbunden');notice('');loadKgs();return}
+    if(s==='prompt'){setConn('none','Zugriff noch nicht erlaubt');notice('<p>Die App fragt die Geodienste des Landes direkt von diesem Computer ab. Dafür braucht sie einmalig Ihre Erlaubnis.</p><button class="btn s" id="grant" type="button">Zugriff erlauben</button>');return}
+    if(s==='denied'){setConn('none','Zugriff abgelehnt');notice('<p>Der Zugriff auf diesen Computer ist abgelehnt. Ohne ihn kann die App die Geodienste nicht abfragen.</p><button class="btn s" id="manage" type="button">Berechtigungen</button>');return}}
+  if(mcp){setConn('fc','Web-Modus über Firecrawl');
+    let inst='';try{inst=await desk?.install?.state()}catch{}
+    notice('<p>Diese Ansicht rechnet über den Firecrawl-Konnektor und verbraucht dabei Credits. Als Desktop-App fragt sie die Geodienste direkt und kostenlos ab.</p>'+(inst==='available'?'<button class="btn s" id="install" type="button">Als App installieren</button>':inst==='installed'&&desk.install.open?'<button class="btn g s" id="openApp" type="button">App öffnen</button>':''));
+    if(st.kgs)kgInfo();return}
+  let inst='';try{inst=await desk?.install?.state()}catch{}
+  setConn('none','Nicht verbunden');
+  notice('<p>Die Berechnung läuft in der Desktop-App: in der Claude-Desktop-App öffnen und als App installieren.</p>'+(inst==='available'?'<button class="btn s" id="install" type="button">Als App installieren</button>':inst==='installed'&&desk.install.open?'<button class="btn s" id="openApp" type="button">App öffnen</button>':''))}
+function drawIcon(){const s=256,c=document.createElement('canvas');c.width=c.height=s;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,s,s);g.addColorStop(0,'#34C759');g.addColorStop(1,'#0A84FF');
+  const r=s*.225;x.fillStyle=g;x.beginPath();x.moveTo(r,0);x.arcTo(s,0,s,s,r);x.arcTo(s,s,0,s,r);x.arcTo(0,s,0,0,r);x.arcTo(0,0,s,0,r);x.fill();
+  if(logoImg.naturalWidth)x.drawImage(tintLogo('#ffffff',s),s*.1,s*.1,s*.8,s*.8);return c.toDataURL('image/png')}
+
+if(st.kg)$('#kg').value=kgText(st.kg);
+view(ls.get('view','abfrage')==='einstellungen'?'abfrage':ls.get('view','abfrage'));
+(async()=>{
+  const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+  if(!window.claude?.use){await initConn();return}
+  [desk,mcp,dl]=await Promise.all([use('desktop'),use('mcp'),use('downloads')]);
+  if(desk?.app){await logoReady;desk.app.dock.setIcon(drawIcon()).catch(()=>{});desk.window.setOptions({titleBarStyle:'hiddenInset',dragHeight:36,vibrancy:'sidebar',width:1200,height:820,minWidth:720,minHeight:560}).catch(()=>{})}
+  await initConn();
+})();
+}
+</script>
+</body>
+</html>
