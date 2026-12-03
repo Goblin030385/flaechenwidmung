@@ -155,7 +155,7 @@ h1{font-size:30px;line-height:1.1;margin:0 0 4px;font-weight:700;letter-spacing:
 #share h3{margin:0 0 6px;font-size:19px}
 @media(display-mode:standalone){body{padding-top:env(safe-area-inset-top)}.side{padding-top:20px}main{padding-top:24px}}
 @media(hover:none){.nav{padding:10px 12px;min-height:44px}.seg button{min-height:40px}.btn.s{min-height:40px}}
-.sheet{align-items:start}.zr .n span,.ovr .n span{overflow-wrap:anywhere}
+.sheet{align-items:start}.zr .n span,.ovr .n span{overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
 @media(max-width:600px){.rhead h2{flex-basis:100%}.zr,.ovr{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}.zr .n,.ovr .n{grid-column:1/-1}.zr .m,.ovr .m{text-align:left}.rhead .btn{flex:1}}
 @media(max-width:960px){.sheet{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
@@ -261,6 +261,7 @@ function clip(PC,a,b){try{return PC.intersection(a,b)}catch(e){try{return PC.int
 const titleCase=s=>String(s||'').toLowerCase().replace(/(^|[\s\-\/(.])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()).replace(/ (In|Im|Am|An|Bei|Auf|Der|Dem|Den|Di|Del|Della|De|Sulla|Sul) /g,m=>m.toLowerCase()).replace(/ (an|in|auf) (Der|Dem|Den) /g,(m,a,b)=>' '+a+' '+b.toLowerCase()+' ');
 function featLabel(p,fallback){
   const s=v=>typeof v==='string'&&/\p{L}/u.test(v)?v.trim():'';
+  if(s(p.GEFAHR)){const g=s(p.GEFAHR).replace(/^[^-]+-\s*/,'');return g.charAt(0).toUpperCase()+g.slice(1)+(s(p.PROZESS)&&!/^massenbewegung$/i.test(s(p.PROZESS))&&!g.includes(s(p.PROZESS))?' · '+s(p.PROZESS):'')}
   let main=s(p.BEZ_D)||s(p.DESC_DE)||s(p.BEZEICHNUNG)||s(p.NAME_D)||s(p.NAME_DE);
   if(!main){for(const[k,v]of Object.entries(p)){if(/(_D|_DE|_TED|_TEDESCO)$/i.test(k)&&!/LINK|TEXT_D$|GEM_|URL|LABEL/i.test(k)&&s(v)){main=s(v);break}}}
   const name=s(p.NSO_DESC_DE)||s(p.NAME_DE&&main!==p.NAME_DE?p.NAME_DE:'')||s(p.NAME_D&&main!==p.NAME_D?p.NAME_D:'');
@@ -291,6 +292,8 @@ function analyse(PC,parcel,baseFCs,overFCs,opt){
       const a=mpArea(r);if(a<minA)continue;const lab=featLabel(f.properties||{},L.g);const e=m.get(lab)||{group:L.g,id:L.id,color:L.c,label:lab,area:0,link:link(f.properties),geoms:[]};e.area+=a;e.geoms.push(r);m.set(lab,e)}
     if(m.size)for(const e of m.values()){e.pct=Math.min(100,e.area/A*100);over.push(e)}
     else if(!over.some(x=>x.group===L.g))over.push({group:L.g,id:L.id,color:L.c,label:L.g,area:0,pct:0})}
+  for(const e of over){const m=/\(H(\d)\)/.exec(e.label);if(m)e.color=['#FFD60A','#FFD60A','#FF9F0A','#FF3B30','#C4001A'][Number(m[1])]||e.color;else if(/nicht gefährlich/i.test(e.label))e.color='#AEAEB2'}
+  for(let i=over.length-1;i>=0;i--){const v=over[i];if(v.area>0&&/Bann/.test(v.group)&&over.some(o=>o!==v&&o.group!==v.group&&o.area>0&&Math.abs(o.area-v.area)<1))over.splice(i,1)}
   // a group that has hits drops its "nicht betroffen" placeholder
   const hitG=new Set(over.filter(x=>x.area>0).map(x=>x.group));
   const overF=over.filter(x=>x.area>0||!hitG.has(x.group));
@@ -462,7 +465,7 @@ function render(){
     ${R.miss.length?`<p class="err" style="margin-top:0">Nicht gefunden: ${esc(R.miss.map(parcelLabel).join(', '))}</p>`:''}
     ${many?`<div class="tabs">${R.results.map((x,i)=>`<button type="button" data-tab="${i}" aria-pressed="${i===st.tab}">${esc(parcelLabel(x.code))}</button>`).join('')}<button type="button" data-tab="${R.results.length}" aria-pressed="${st.tab===R.results.length}">Gesamt</button></div>`:''}
     <div class="tiles"><div class="card tile"><span>Fläche (grafisch)</span><b>${m2(r.area,1)}</b></div><div class="card tile"><span>Widmungen</span><b>${r.zones.filter(z=>!z.none).length}</b></div><div class="card tile"><span>Überlagerungen</span><b>${hit.length?hit.length:'keine'}</b></div><div class="card tile"><span>im Plan gewidmet</span><b>${nf(Math.min(100,cover),1)} %</b></div></div>
-    <div class="sheet">${r.total?'':`<div class="card plan"><div class="fig" id="fig"></div><div class="legend">${r.zones.map(z=>`<span><i style="background:${z.color}"></i>${esc(z.label)}</span>`).join('')}${hit.map(v=>`<span><i style="background:repeating-linear-gradient(45deg,${v.color} 0 2px,transparent 2px 5px);border:1px dashed ${v.color}"></i>${esc(v.group)}</span>`).join('')}</div></div>`}
+    <div class="sheet">${r.total?'':`<div class="card plan"><div class="fig" id="fig"></div><div class="legend">${r.zones.map(z=>`<span><i style="background:${z.color}"></i>${esc(z.label)}</span>`).join('')}${[...new Map(hit.map(v=>[v.group,v])).values()].map(v=>`<span><i style="background:repeating-linear-gradient(45deg,${v.color} 0 2px,transparent 2px 5px);border:1px dashed ${v.color}"></i>${esc(v.group)}</span>`).join('')}</div></div>`}
       <div style="${r.total?'grid-column:1/-1':''}"><div class="card tbl"><h3>Flächenwidmung</h3>${zoneRows(r)}</div><div class="card ov"><h3>Überlagerungen und Schutzgebiete</h3>${overRows(r)}</div></div></div>
     <p class="foot">Katasterfläche laut Datenbank: ${m2(r.kat,2)}${Math.abs(r.kat-r.area)>0.5?' (grafisch '+m2(r.area,2)+')':''}. ${r.hiddenArea>0.005?'Splitterflächen unter '+nf(cfg.min,1)+' m² ('+m2(r.hiddenArea,2)+') sind nicht ausgewiesen; die Prozente beziehen sich auf die ausgewiesenen Flächen. ':''}Quelle: Geodienste der Autonomen Provinz Bozen (Kataster, Bauleitpläne, Landschaftsplan, Gefahrenzonenpläne). Rechtsverbindlich ist der genehmigte Plan der Gemeinde.</p></div>`;
   const f=$('#fig');if(f){const bb=bboxOf(r.mp),asp=(bb[3]-bb[1])/Math.max(1,bb[2]-bb[0]);f.style.height=Math.round(Math.max(300,Math.min(640,(f.clientWidth||480)*Math.min(1.5,Math.max(.6,asp)))))+'px';const draw=()=>{f.innerHTML=planSVG(r,f.clientWidth||520,f.clientHeight||360,false)};draw();if(window.ResizeObserver){if(st.ro)st.ro.disconnect();st.ro=new ResizeObserver(draw);st.ro.observe(f)}}}
