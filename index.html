@@ -194,7 +194,7 @@ h1{font-size:30px;line-height:1.1;margin:0 0 4px;font-weight:700;letter-spacing:
   <div class="gh">Überlagerungen prüfen</div>
   <div class="card set" id="ovset"></div>
   <div class="gh">Verbindung</div>
-  <div class="card set"><div class="row"><label>Status</label><div id="connInfo" class="hint"></div></div><div class="row"><label>Gemeindeliste</label><div><button class="btn g s" id="reloadKg" type="button">Neu laden</button> <span class="hint" id="kgInfo"></span></div></div></div>
+  <div class="card set"><div class="row"><label>Status</label><div id="connInfo" class="hint"></div></div><div class="row" id="pxRow" hidden><label for="s_px">Zwischendienst</label><input class="inp" id="s_px" placeholder="https://….workers.dev" inputmode="url" autocapitalize="off" spellcheck="false"></div><div class="row"><label>Gemeindeliste</label><div><button class="btn g s" id="reloadKg" type="button">Neu laden</button> <span class="hint" id="kgInfo"></span></div></div></div>
 </section>
 
 </main>
@@ -337,7 +337,7 @@ document.documentElement.style.setProperty('--logo','url('+LOGO+')');
 const logoImg=new Image(),logoReady=new Promise(r=>{logoImg.onload=r;logoImg.onerror=r});logoImg.src=LOGO;
 function tintLogo(color,px){const c=document.createElement('canvas');c.width=c.height=px;const x=c.getContext('2d');x.drawImage(logoImg,0,0,px,px);x.globalCompositeOperation='source-in';x.fillStyle=color;x.fillRect(0,0,px,px);return c}
 
-const DEF={o1:'Dr. Arch. Armin Gabalin',o2:'Architekt | Architetto · Auer/Ora',ort:'Auer',dir:'~/Documents/Flächenwidmung',min:1,sig:true,ov:{}};
+const DEF={proxy:'',o1:'Dr. Arch. Armin Gabalin',o2:'Architekt | Architetto · Auer/Ora',ort:'Auer',dir:'~/Documents/Flächenwidmung',min:1,sig:true,ov:{}};
 const cfg=Object.assign({},DEF,ls.get('cfg',{}));
 const st={art:'gp',kgs:ls.get('kgs',null),kg:ls.get('lastKg',null),results:null,tab:0,busy:false,mode:'none',sel:-1};
 let desk=null,mcp=null,dl=null,PC=null;
@@ -349,7 +349,8 @@ function runCurl(url){return new Promise((res,rej)=>{let out='',er='';
   p.stdout.on('data',c=>out+=c);p.stderr.on('data',c=>er+=c);p.on('error',e=>rej(e));
   p.on('close',code=>code===0?res(out):rej(new Error((er||'curl-Fehler '+code).trim())))})}
 async function getFC(url){
-  if(st.mode==='web'){let r;try{r=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'})}catch(e){throw new Error('Geodienst nicht erreichbar. Internetverbindung prüfen.')}
+  if(st.mode==='web'){const px=(cfg.proxy||'').trim().replace(/\/+$/,'');const u=px?px+'/?url='+encodeURIComponent(url):url;let r;
+    try{r=await fetch(u,{headers:{Accept:'application/json'},cache:'no-store'})}catch(e){throw new Error(px?'Zwischendienst oder Geodienst nicht erreichbar. Internetverbindung prüfen.':'Die Geodienste erlauben keinen direkten Zugriff von dieser Seite. Unter Einstellungen → Verbindung die Adresse des Zwischendienstes eintragen.')}
     if(!r.ok)throw new Error('Geodienst antwortet mit Fehler '+r.status);const fc=asFC(await r.text());if(!fc)throw new Error('Unerwartete Antwort des Geodienstes');return fc}
   if(st.mode==='desk'){const t=await runCurl(url);const fc=asFC(t);if(!fc)throw new Error('Unerwartete Antwort des Geodienstes');return fc}
   if(st.mode==='fc'){let r;try{r=await mcp.callTool('Firecrawl','firecrawl_scrape',{url,formats:['rawHtml'],maxAge:0,objective:'Geodaten der Provinz Bozen für Flächenwidmungsberechnung abfragen'},{cache:false})}
@@ -365,8 +366,8 @@ async function loadKgs(force){
   try{const fc=await getFC(kgListUrl());
     st.kgs=fc.features.map(f=>f.properties).map(p=>({c:Number(p.CCAT_CODICE),n:titleCase(p.CCAT_NOME_DE||p.CCAT_NOME_IT),i:titleCase(p.CCAT_NOME_IT||''),g:titleCase(p.CCAT_CAMM_NOME_DE||p.CCAT_CAMM_NOME_IT||'')})).filter(k=>k.c).sort((a,b)=>a.n.localeCompare(b.n,'de'));
     ls.set('kgs',st.kgs);ls.set('kgsAt',Date.now());kgInfo()}
-  catch(e){$('#kgInfo').textContent='nicht geladen: '+e.message}}
-function kgInfo(){$('#kgInfo').textContent=st.kgs?st.kgs.length+' Katastralgemeinden geladen':''}
+  catch(e){$('#kgInfo').textContent='nicht geladen: '+e.message;if(st.mode==='web')notice('<p>'+esc(e.message)+'</p><button class="btn s" data-view="einstellungen" type="button">Einstellungen</button>')}}
+function kgInfo(){if(st.kgs)$('#kgInfo').textContent=st.kgs.length+' Katastralgemeinden geladen'}
 const kgText=k=>k?k.n+' · KG '+k.c:'';
 function findKgs(q){q=q.trim().toLowerCase();if(!st.kgs)return[];if(!q)return st.kgs.slice(0,40);
   const n=Number(q);return st.kgs.filter(k=>(n&&String(k.c).startsWith(q))||k.n.toLowerCase().includes(q)||k.i.toLowerCase().includes(q)||k.g.toLowerCase().includes(q))
@@ -630,7 +631,7 @@ function addHist(kg,codes,results){const h=ls.get('hist',[]).filter(x=>!(x.kg.c=
 function renderHist(){const h=ls.get('hist',[]);$('#hist').innerHTML=h.length?h.map((x,i)=>`<button class="nav" style="padding:12px 16px;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px" data-h="${i}"><b style="font-weight:600">${esc(x.codes.map(parcelLabel).join(', '))}</b><span class="hint">${new Date(x.at).toLocaleDateString('de-DE')}</span><span class="hint">KG ${esc(x.kg.n)} (${x.kg.c}) · ${esc(x.sum)}</span></button>`).join('<div style="border-top:1px solid var(--sep);margin-left:16px"></div>'):'<div class="empty">Noch keine Abfragen</div>'}
 
 /* ---------- Einstellungen ---------- */
-function renderSet(){$('#s_o1').value=cfg.o1;$('#s_o2').value=cfg.o2;$('#s_ort').value=cfg.ort;$('#s_dir').value=cfg.dir;$('#s_min').value=cfg.min;$('#s_sig').checked=!!cfg.sig;
+function renderSet(){$('#s_px').value=cfg.proxy||'';$('#pxRow').hidden=st.mode!=='web';$('#s_o1').value=cfg.o1;$('#s_o2').value=cfg.o2;$('#s_ort').value=cfg.ort;$('#s_dir').value=cfg.dir;$('#s_min').value=cfg.min;$('#s_sig').checked=!!cfg.sig;
   const seen=new Set();$('#ovset').innerHTML=OVER.filter(L=>!seen.has(L.g)&&seen.add(L.g)).map(L=>`<div class="row"><label for="ov_${L.id}">${esc(L.g)}</label><label class="chk"><input type="checkbox" class="sw" id="ov_${L.id}" data-ov="${L.id}" ${cfg.ov[L.id]!==false?'checked':''}></label></div>`).join('');kgInfo()}
 function saveCfg(){ls.set('cfg',cfg)}
 
@@ -664,13 +665,14 @@ $('#qform').addEventListener('submit',e=>{e.preventDefault();run()});
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'&&st.results){e.preventDefault();exportFiles(['docx','pdf'],$('#xboth'))}});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.ov){cfg.ov[t.dataset.ov]=t.checked;OVER.filter(L=>L.g===OVER.find(x=>x.id===t.dataset.ov).g).forEach(L=>cfg.ov[L.id]=t.checked);saveCfg()}
   else if(t.id==='s_sig'){cfg.sig=t.checked;saveCfg()}});
-document.addEventListener('input',e=>{const m={s_o1:'o1',s_o2:'o2',s_ort:'ort',s_dir:'dir',s_min:'min'}[e.target.id];if(m){cfg[m]=m==='min'?Math.max(0,Number(e.target.value)||0):e.target.value;saveCfg()}});
+document.addEventListener('change',e=>{if(e.target.id==='s_px'&&st.mode==='web'){setConn('web',cfg.proxy?'Verbunden über Zwischendienst':'Direkt verbunden');notice('');loadKgs(true)}});
+document.addEventListener('input',e=>{const m={s_px:'proxy',s_o1:'o1',s_o2:'o2',s_ort:'ort',s_dir:'dir',s_min:'min'}[e.target.id];if(m){cfg[m]=m==='min'?Math.max(0,Number(e.target.value)||0):e.target.value;saveCfg()}});
 
 /* ---------- Start ---------- */
 function notice(h){$('#notice').innerHTML=h?`<div class="card notice">${h}</div>`:''}
 async function grant(){try{const r=await desk.permissions.request(['full-access']);if(r['full-access']==='granted'){notice('');await initConn()}else if(r['full-access']==='denied')notice('<p>Der Zugriff wurde abgelehnt. Ohne ihn kann die App die Geodienste nicht abfragen.</p><button class="btn s" id="manage" type="button">Berechtigungen</button>')}catch(e){toast('Berechtigung nicht möglich: '+e.message)}}
 async function initConn(){
-  if(!window.claude?.use){setConn('web','Direkt verbunden');notice('');loadKgs();return}
+  if(!window.claude?.use){setConn('web',cfg.proxy?'Verbunden über Zwischendienst':'Direkt verbunden');notice('');loadKgs();return}
   if(desk?.childProcess){const s=await desk.permissions.state('full-access').catch(()=>'unavailable');
     if(s==='granted'){st.curl=(await desk.os.platform().catch(()=>''))==='win32'?'curl.exe':'curl';setConn('desk','Desktop-App · direkt verbunden');notice('');loadKgs();return}
     if(s==='prompt'){setConn('none','Zugriff noch nicht erlaubt');notice('<p>Die App fragt die Geodienste des Landes direkt von diesem Computer ab. Dafür braucht sie einmalig Ihre Erlaubnis.</p><button class="btn s" id="grant" type="button">Zugriff erlauben</button>');return}
