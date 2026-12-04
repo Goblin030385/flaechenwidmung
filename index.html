@@ -96,6 +96,13 @@ h1{font-size:30px;line-height:1.1;margin:0 0 4px;font-weight:700;letter-spacing:
 .steps li.err i{border:0;background:var(--red)}
 @keyframes spin{to{transform:rotate(360deg)}}
 .err{color:var(--red);margin-top:14px;max-width:640px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.chips:empty{display:none}
+.chip{display:inline-flex;align-items:center;gap:2px;background:light-dark(#e8f1ff,#1c3150);color:var(--blue);border-radius:980px;padding:4px 4px 4px 12px;font-size:14px;font-weight:600;white-space:nowrap}
+.chip.bp{background:light-dark(#f1ebff,#2e2550);color:light-dark(#6a3fd6,#b49bff)}
+.chip button{border:0;background:none;color:inherit;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:16px;line-height:1;display:grid;place-items:center}
+.chip button:hover{background:light-dark(rgba(0,0,0,.07),rgba(255,255,255,.1))}
+.chipn{color:var(--sub);font-size:13px;align-self:center;margin-left:4px}
+.pzadd{display:flex;gap:8px}.pzadd .btn{flex:none}
 @media(max-width:600px){.row{grid-template-columns:1fr;gap:6px}.sugg{left:16px}}
 </style>
 <section id="v-abfrage">
@@ -103,13 +110,16 @@ h1{font-size:30px;line-height:1.1;margin:0 0 4px;font-weight:700;letter-spacing:
   <p class="lead">Katastralgemeinde und Parzelle eingeben. Die App holt Parzelle, Bauleitplan und Schutzgebiete direkt aus den Geodiensten des Landes und berechnet die Anteile.</p>
   <div id="notice"></div>
   <form class="card form" id="qform" autocomplete="off">
+    <div class="row"><label for="ap">Antragsteller</label><input class="inp" id="ap" placeholder="Name, z. B. Maria Huber" autocomplete="off"></div>
+    <div class="row"><label for="vh">Vorhaben</label><input class="inp" id="vh" placeholder="optional, z. B. Neubau Wohnhaus" autocomplete="off"></div>
     <div class="row"><label for="kg">Katastralgemeinde</label>
       <div><input class="inp" id="kg" placeholder="Name oder Nummer, z. B. Auer" role="combobox" aria-expanded="false" aria-controls="sugg"></div>
       <div class="sugg" id="sugg" role="listbox"></div></div>
     <div class="row"><label id="artL">Art</label>
       <div class="seg" role="group" aria-labelledby="artL"><button type="button" data-art="gp" aria-pressed="true">Grundparzelle</button><button type="button" data-art="bp" aria-pressed="false">Bauparzelle</button></div></div>
-    <div class="row"><label for="pz">Parzelle(n)</label>
-      <div><input class="inp" id="pz" placeholder="z. B. 1316/11, 1316/22" inputmode="text"><div class="hint" style="margin-top:5px">Mehrere mit Komma trennen. Bauparzellen auch mit Punkt: .4821</div></div></div>
+    <div class="row" style="align-items:start"><label for="pz" style="padding-top:9px">Parzellen</label>
+      <div><div class="chips" id="chips" aria-live="polite"></div><div class="pzadd"><input class="inp" id="pz" placeholder="Nummer eingeben, z. B. 1316/11" inputmode="text"><button type="button" class="btn g s" id="addPz">Hinzufügen</button></div>
+      <div class="hint" style="margin-top:6px">Eingabetaste oder Komma fügt die Parzelle der Liste hinzu. Grund- und Bauparzellen lassen sich mischen (Bauparzelle auch als .4821).</div></div></div>
   </form>
   <div class="acts"><button class="btn" id="go" type="button">Berechnen</button><span class="hint" id="goHint">Eingabetaste startet die Berechnung</span></div>
   <ol class="steps card" id="steps" hidden></ol>
@@ -384,6 +394,13 @@ function showSugg(){const list=findKgs($('#kg').value===kgText(st.kg)?'':$('#kg'
 function hideSugg(){$('#sugg').style.display='none';$('#kg').setAttribute('aria-expanded','false')}
 function pickKg(k){st.kg=k;ls.set('lastKg',k);$('#kg').value=kgText(k);hideSugg();$('#pz').focus()}
 
+/* ---------- Parzellenliste ---------- */
+st.chips=[];
+function addChips(quiet){const v=$('#pz').value;if(!v.trim())return true;
+  try{const c=parseParcels(v,st.art);for(const x of c)if(!st.chips.includes(x))st.chips.push(x);$('#pz').value='';renderChips();if(!quiet)$('#err').textContent='';return true}
+  catch(e){$('#err').textContent=e.message;return false}}
+function renderChips(){$('#chips').innerHTML=st.chips.map((c,i)=>`<span class="chip${c.startsWith('.')?' bp':''}">${esc(parcelLabel(c))}<button type="button" data-rm="${i}" aria-label="${esc(parcelLabel(c))} entfernen">×</button></span>`).join('')+(st.chips.length>1?`<span class="chipn">${st.chips.length} Parzellen</span><button type="button" class="btn g s" id="clrPz" style="min-height:30px;padding:4px 12px">Alle entfernen</button>`:'')}
+
 /* ---------- Ablauf ---------- */
 const STEPS=['Parzelle im Kataster suchen','Bauleitplan laden','Schutzgebiete und Bindungen laden','Flächen verschneiden'];
 function steps(i,err){const el=$('#steps');el.hidden=false;el.innerHTML=STEPS.map((t,k)=>`<li class="${k<i?'done':k===i?(err?'err':'on'):''}"><i></i>${t}</li>`).join('')}
@@ -393,7 +410,7 @@ function resolveKg(){if(st.kg&&$('#kg').value===kgText(st.kg))return st.kg;const
 async function run(){
   if(st.busy)return;$('#err').textContent='';hideSugg();
   const kg=resolveKg();if(!kg){$('#err').textContent='Bitte eine Katastralgemeinde aus der Liste wählen.';$('#kg').focus();return}
-  let codes;try{codes=parseParcels($('#pz').value,st.art)}catch(e){$('#err').textContent=e.message;$('#pz').focus();return}
+  if(!addChips(true)){$('#pz').focus();return}const codes=st.chips.slice();const ap=$('#ap').value.trim(),vh=$('#vh').value.trim();
   if(!codes.length){$('#err').textContent='Bitte mindestens eine Parzellennummer eingeben.';$('#pz').focus();return}
   if(st.mode==='none'){$('#err').textContent='Hier kann die App die Geodienste nicht abfragen. Siehe Hinweis oben.';$('#notice').scrollIntoView({behavior:'smooth',block:'center'});return}
   if(!PC)PC=window.polygonClipping;if(!PC){$('#err').textContent='Rechenbibliothek nicht geladen. Bitte Internetverbindung prüfen und neu öffnen.';return}
@@ -407,15 +424,17 @@ async function run(){
       let mp=[];for(const g of e.geoms)mp=mp.concat(toMP(g,origin));if(e.geoms.length>1){try{mp=PC.union(...mp.map(p=>[p]))}catch{}}return{code:c,mp,origin,kat:e.kat,upd:e.upd}});
     step=1;steps(1);
     const bbs=parcels.map(p=>{const b=bboxOf(p.mp);return[b[0]+p.origin[0],b[1]+p.origin[1],b[2]+p.origin[0],b[3]+p.origin[1]]});
-    const bb=[Math.min(...bbs.map(b=>b[0])),Math.min(...bbs.map(b=>b[1])),Math.max(...bbs.map(b=>b[2])),Math.max(...bbs.map(b=>b[3]))];
-    const baseFCs=await pool(BASE.map(([t])=>()=>getFC(layerUrl(t,bb))),4);
-    step=2;steps(2);const ovs=OVER.filter(L=>cfg.ov[L.id]!==false);const overFCs={};
-    await pool(ovs.map(L=>async()=>{try{overFCs[L.id]=await getFC(layerUrl(L.t,bb))}catch(e){overFCs[L.id]=null}}),4);
+    // nahe Parzellen gemeinsam abfragen, weit entfernte getrennt (spart Datenmenge)
+    const U=(a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],D=b=>Math.hypot(b[2]-b[0],b[3]-b[1]);
+    const groups=[];parcels.forEach((p,i)=>{const g=groups.find(g=>D(U(g.bb,bbs[i]))<1500);if(g){g.bb=U(g.bb,bbs[i]);g.idx.push(i)}else groups.push({bb:bbs[i],idx:[i]})});
+    for(const g of groups){g.base=await pool(BASE.map(([t])=>()=>getFC(layerUrl(t,g.bb))),4)}
+    step=2;steps(2);const ovs=OVER.filter(L=>cfg.ov[L.id]!==false);
+    for(const g of groups){g.over={};await pool(ovs.map(L=>async()=>{try{g.over[L.id]=await getFC(layerUrl(L.t,g.bb))}catch(e){g.over[L.id]=null}}),4)}
     step=3;steps(3);await new Promise(r=>setTimeout(r,30));
-    const results=parcels.map(p=>Object.assign(analyse(PC,p,baseFCs,overFCs,{gemeinde:kg.g||kg.n,minArea:Number(cfg.min)||0}),{upd:p.upd,origin:p.origin}));
-    st.results={kg,results,total:results.length>1?totalOf(results):null,miss,at:new Date(),art:st.art};st.tab=0;
+    const results=parcels.map((p,i)=>{const g=groups.find(g=>g.idx.includes(i));return Object.assign(analyse(PC,p,g.base,g.over,{gemeinde:kg.g||kg.n,minArea:Number(cfg.min)||0}),{upd:p.upd,origin:p.origin})});
+    st.results={kg,ap,vh,results,total:results.length>1?totalOf(results):null,miss,at:new Date(),art:st.art};st.tab=0;
     steps(4);setTimeout(()=>{$('#steps').hidden=true},900);
-    addHist(kg,codes,results);render();
+    addHist(kg,codes,results,ap,vh);render();
     $('#result').scrollIntoView({behavior:'smooth',block:'start'});
   }catch(e){steps(step,true);$('#err').textContent=e.message||String(e)}
   finally{st.busy=false;$('#go').disabled=false}}
@@ -460,7 +479,7 @@ function render(){
   const r=cur(),kg=R.kg,many=R.results.length>1,hit=r.over.filter(v=>v.area>0);
   const name=r.total?R.results.map(x=>parcelLabel(x.code)).join(', '):parcelLabel(r.code);
   const cover=r.zones.filter(z=>!z.none).reduce((s,z)=>s+z.area,0)/r.area*100;
-  el.innerHTML=`<div class="res"><div class="rhead"><h2>${esc(name)}<small>KG ${esc(kg.n)} (${kg.c})${kg.g?' · Gemeinde '+esc(kg.g):''} · abgefragt ${R.at.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})}</small></h2>
+  el.innerHTML=`<div class="res"><div class="rhead"><h2>${esc(name)}<small>${R.ap?'Antragsteller: '+esc(R.ap)+(R.vh?' · '+esc(R.vh):'')+'<br>':''}KG ${esc(kg.n)} (${kg.c})${kg.g?' · Gemeinde '+esc(kg.g):''} · abgefragt ${R.at.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})}</small></h2>
     <button class="btn g s" id="copy" type="button">Kopieren</button><button class="btn g s xb" id="xdocx" type="button">Word</button><button class="btn g s xb" id="xpdf" type="button">PDF</button><button class="btn s xb" id="xboth" type="button">Word + PDF</button></div>
     ${R.miss.length?`<p class="err" style="margin-top:0">Nicht gefunden: ${esc(R.miss.map(parcelLabel).join(', '))}</p>`:''}
     ${many?`<div class="tabs">${R.results.map((x,i)=>`<button type="button" data-tab="${i}" aria-pressed="${i===st.tab}">${esc(parcelLabel(x.code))}</button>`).join('')}<button type="button" data-tab="${R.results.length}" aria-pressed="${st.tab===R.results.length}">Gesamt</button></div>`:''}
@@ -471,7 +490,7 @@ function render(){
   const f=$('#fig');if(f){const bb=bboxOf(r.mp),asp=(bb[3]-bb[1])/Math.max(1,bb[2]-bb[0]);f.style.height=Math.round(Math.max(300,Math.min(640,(f.clientWidth||480)*Math.min(1.5,Math.max(.6,asp)))))+'px';const draw=()=>{f.innerHTML=planSVG(r,f.clientWidth||520,f.clientHeight||360,false)};draw();if(window.ResizeObserver){if(st.ro)st.ro.disconnect();st.ro=new ResizeObserver(draw);st.ro.observe(f)}}}
 
 /* ---------- Kopieren (für Word/Excel) ---------- */
-function tableText(r){const R=st.results;const L=['Flächenwidmung\t'+(r.total?R.results.map(x=>parcelLabel(x.code)).join(', '):parcelLabel(r.code))+'\tKG '+R.kg.n+' ('+R.kg.c+')','Widmung\tFläche m²\tAnteil %'];
+function tableText(r){const R=st.results;const L=[...(R.ap?['Antragsteller\t'+R.ap+(R.vh?'\t'+R.vh:'')]:[]),'Flächenwidmung\t'+(r.total?R.results.map(x=>parcelLabel(x.code)).join(', '):parcelLabel(r.code))+'\tKG '+R.kg.n+' ('+R.kg.c+')','Widmung\tFläche m²\tAnteil %'];
   r.zones.forEach(z=>L.push(z.label+(z.gemeinde?' (Plan Gemeinde '+z.gemeinde+')':'')+'\t'+nf(z.area,1)+'\t'+nf(z.pct,2)));
   L.push('Summe\t'+nf(r.zones.reduce((s,z)=>s+z.area,0),1)+'\t100,00','','Überlagerung\tFläche m²\tAnteil %');
   r.over.forEach(v=>L.push((v.area>0?v.label:v.group)+'\t'+nf(v.area,1)+'\t'+(v.error?'nicht abrufbar':nf(v.pct||0,2))));return L.join('\n')}
@@ -499,6 +518,8 @@ async function makePDF(){
   if(lw)doc.addImage(lw,'PNG',W-M-27,9.5,27,27,undefined,'FAST');const ox=lw?W-M-31:W-M;
   font(9.5,'bold','#ffffff');T(cfg.o1||'',ox,20,{align:'right'});font(8.5,'normal','#ffffff');T(cfg.o2||'',ox,25,{align:'right'});
   y=54;
+  if(R.ap){doc.setFillColor('#F2F2F7');doc.roundedRect(M,y-2,CW,R.vh?15:10,3,3,'F');font(8,'normal','#6e6e73');T('Antragsteller',M+4,y+3.4);font(11,'bold');T(fit(R.ap,CW-40),M+30,y+3.6);
+    if(R.vh){font(8,'normal','#6e6e73');T('Vorhaben',M+4,y+9.2);font(10);T(fit(R.vh,CW-40),M+30,y+9.4)}y+=R.vh?18:13}
   const all=R.total||R.results[0],hitAll=all.over.filter(v=>v.area>0);
   const k=[['Fläche gesamt',m2(all.area,1)],['Parzellen',String(R.results.length)],['Widmungen',String(all.zones.filter(z=>!z.none).length)],['Überlagerungen',hitAll.length?String(hitAll.length):'keine']];
   const kw=(CW-9)/4;k.forEach(([l,v],i)=>{const x=M+i*(kw+3);doc.setFillColor('#F2F2F7');doc.roundedRect(x,y,kw,21,3,3,'F');font(8,'normal','#6e6e73');T(l,x+4,y+7);font(15,'bold');T(v,x+4,y+16)});
@@ -526,16 +547,16 @@ async function makePDF(){
     table(r)}
   if(R.total){ensure(40);font(14,'bold');T('Gesamt aller Parzellen',M,y+6);y+=11;table(R.total)}
   ensure(cfg.sig?58:34);font(8.5,'bold','#3a3a3c');T('Hinweise',M,y+4);font(8,'normal','#6e6e73');
-  const notes=doc.splitTextToSize(pt('Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+R.at.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.'),CW);
+  const notes=doc.splitTextToSize(pt((R.miss.length?'Im Kataster nicht gefunden und daher nicht ausgewertet: '+R.miss.map(parcelLabel).join(', ')+'. ':'')+'Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+R.at.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.'),CW);
   doc.text(notes,M,y+9);y+=9+notes.length*3.6+4;
-  if(cfg.sig){ensure(26);y+=8;font(9.5);T((cfg.ort||'')+', '+new Date().toLocaleDateString('de-DE'),M,y+6);doc.setDrawColor('#1c1c1e');doc.setLineWidth(.3);doc.line(M+CW-70,y+6,M+CW,y+6);font(8,'normal','#6e6e73');T('Der Techniker',M+CW-70,y+10.5);y+=16}
-  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor('#E5E5EA');doc.setLineWidth(.3);doc.line(M,PH-12,W-M,PH-12);if(lg)doc.addImage(lg,'PNG',M,PH-10.6,6.5,6.5,undefined,'FAST');font(7.5,'normal','#8e8e93');T((cfg.o1||'')+'  ·  Flächenwidmung KG '+R.kg.n+'  ·  erstellt am '+new Date().toLocaleDateString('de-DE')+' '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),lg?M+8.5:M,PH-6.6);T('Seite '+i+' von '+n,W-M,PH-6.6,{align:'right'})}
+  if(cfg.sig){ensure(R.ap?32:26);y+=8;if(R.ap){font(9,'normal','#6e6e73');T('Antragsteller: ',M,y);font(9,'bold');T(R.ap,M+doc.getTextWidth(pt('Antragsteller: '))*1+2,y);y+=2}font(9.5);T((cfg.ort||'')+', '+new Date().toLocaleDateString('de-DE'),M,y+6);doc.setDrawColor('#1c1c1e');doc.setLineWidth(.3);doc.line(M+CW-70,y+6,M+CW,y+6);font(8,'normal','#6e6e73');T('Der Techniker',M+CW-70,y+10.5);y+=16}
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor('#E5E5EA');doc.setLineWidth(.3);doc.line(M,PH-12,W-M,PH-12);if(lg)doc.addImage(lg,'PNG',M,PH-10.6,6.5,6.5,undefined,'FAST');font(7.5,'normal','#8e8e93');T((cfg.o1||'')+'  ·  Flächenwidmung '+(R.ap?R.ap+'  ·  ':'')+'KG '+R.kg.n+'  ·  erstellt am '+new Date().toLocaleDateString('de-DE')+' '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),lg?M+8.5:M,PH-6.6);T('Seite '+i+' von '+n,W-M,PH-6.6,{align:'right'})}
   return{doc}}
 /* ---------- Word ---------- */
 let docxP=null;
 function loadDocx(){if(window.docx)return Promise.resolve(window.docx);if(!docxP)docxP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/docx@9.5.1/dist/index.iife.js';s.onload=()=>res(window.docx);s.onerror=()=>{docxP=null;rej(new Error('Word-Bibliothek nicht ladbar'))};document.head.appendChild(s)});return docxP}
 const u8=dataUrl=>{const b=atob(dataUrl.split(',')[1]);return Uint8Array.from(b,c=>c.charCodeAt(0))};
-const baseName=()=>{const R=st.results;return('Flaechenwidmung_KG_'+R.kg.n+'_'+R.results.map(x=>parcelLabel(x.code)).join('_')).replace(/[^\wäöüÄÖÜß.-]+/g,'_').replace(/_+/g,'_').slice(0,120)};
+const baseName=()=>{const R=st.results;return('Flaechenwidmung_'+(R.ap?R.ap+'_':'')+'KG_'+R.kg.n+'_'+R.results.map(x=>parcelLabel(x.code)).join('_')).replace(/[^\wäöüÄÖÜß.-]+/g,'_').replace(/_+/g,'_').slice(0,120)};
 async function makeDOCX(){
   const D=await loadDocx(),R=st.results;
   const{Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,ShadingType,BorderStyle,AlignmentType,ImageRun,Footer,PageNumber,TabStopType,VerticalAlign,TableLayoutType}=D;
@@ -555,6 +576,7 @@ async function makeDOCX(){
     cell([p(run(cfg.o1||'',{bold:true,size:18,color:'FFFFFF'}),{alignment:AlignmentType.RIGHT,spacing:{after:20}}),p(run(cfg.o2||'',{size:16,color:'FFFFFF'}),{alignment:AlignmentType.RIGHT,spacing:{after:0}})],3200,{shading:sh('#4A6CF0')}),
     cell(lw?[p(new ImageRun({type:'png',data:lw,transformation:{width:68,height:68}}),{alignment:AlignmentType.CENTER,spacing:{after:0}})]:[p(run(''))],1200,{shading:sh('#5B5FE6')})]})],[5238,3200,1200]));
   kids.push(p(run(''),{spacing:{after:120}}));
+  if(R.ap){kids.push(tbl([new TableRow({children:[cell([p([run('Antragsteller   ',{size:16,color:'6E6E73'}),run(R.ap,{bold:true,size:24})],{spacing:{after:R.vh?40:0}}),...(R.vh?[p([run('Vorhaben         ',{size:16,color:'6E6E73'}),run(R.vh,{size:21})],{spacing:{after:0}})]:[])],CW,{shading:sh('#F2F2F7'),margins:{top:140,bottom:140,left:200,right:110}})]})],[CW]));kids.push(p(run(''),{spacing:{after:100}}))}
   // Kennzahlen
   const all=R.total||R.results[0],hitAll=all.over.filter(v=>v.area>0);
   const K=[['Fläche gesamt',m2(all.area,1)],['Parzellen',String(R.results.length)],['Widmungen',String(all.zones.filter(z=>!z.none).length)],['Überlagerungen',hitAll.length?String(hitAll.length):'keine']];
@@ -587,13 +609,15 @@ async function makeDOCX(){
     tables(r)}
   if(R.total){kids.push(p(run('Gesamt aller Parzellen',{bold:true,size:30}),{spacing:{before:280,after:120},keepNext:true}));tables(R.total)}
   kids.push(p(run('Hinweise',{bold:true,size:18,color:'3A3A3C'}),{spacing:{before:120,after:40},keepNext:true}));
+  if(R.miss.length)kids.push(p(run('Im Kataster nicht gefunden und daher nicht ausgewertet: '+R.miss.map(parcelLabel).join(', ')+'.',{size:17,color:'FF3B30'}),{spacing:{after:60}}));
   kids.push(p(run('Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+at+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.',{size:17,color:'6E6E73'}),{spacing:{after:200}}));
   if(cfg.sig){const TB={top:{style:BorderStyle.SINGLE,size:6,color:'1C1C1E'},bottom:NB.bottom,left:NB.left,right:NB.right};
     kids.push(p(run(''),{spacing:{after:300}}));
+    if(R.ap)kids.push(p([run('Antragsteller: ',{size:18,color:'6E6E73'}),run(R.ap,{bold:true,size:18})],{spacing:{after:120},keepNext:true}));
     kids.push(tbl([new TableRow({cantSplit:true,children:[cell(p(run((cfg.ort||'')+', '+new Date().toLocaleDateString('de-DE')),{spacing:{after:0}}),4638),cell(p(run(''),{spacing:{after:0}}),1000),cell(p(run('Der Techniker',{size:16,color:'6E6E73'}),{spacing:{after:0}}),4000,{borders:TB,verticalAlign:VerticalAlign.TOP})]})],[4638,1000,4000]))}
   const footer=new Footer({children:[new Paragraph({border:{top:{style:BorderStyle.SINGLE,size:4,color:'E5E5EA',space:6}},tabStops:[{type:TabStopType.RIGHT,position:CW}],children:[
     ...(lg?[new ImageRun({type:'png',data:lg,transformation:{width:18,height:18}}),run('  ',{size:15})]:[]),
-    run((cfg.o1||'')+'  ·  Flächenwidmung KG '+R.kg.n+'  ·  erstellt am '+new Date().toLocaleDateString('de-DE')+' '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),{size:15,color:'8E8E93'}),
+    run((cfg.o1||'')+'  ·  Flächenwidmung '+(R.ap?R.ap+'  ·  ':'')+'KG '+R.kg.n+'  ·  erstellt am '+new Date().toLocaleDateString('de-DE')+' '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),{size:15,color:'8E8E93'}),
     run('\tSeite ',{size:15,color:'8E8E93'}),new TextRun({children:[PageNumber.CURRENT],font:F,size:15,color:'8E8E93'}),run(' von ',{size:15,color:'8E8E93'}),new TextRun({children:[PageNumber.TOTAL_PAGES],font:F,size:15,color:'8E8E93'})]})]});
   const doc=new Document({creator:cfg.o1||'',title:'Flächenwidmung '+names+' KG '+R.kg.n,styles:{default:{document:{run:{font:F,size:20}}}},
     sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1000,bottom:1134,left:1134,right:1134,footer:500}}},footers:{default:footer},children:kids}]});
@@ -630,9 +654,9 @@ document.addEventListener('click',e=>{const t=e.target.closest('#shGo,#shX,[data
   else if(t.dataset.dl!==undefined)dlFile(st.ready[Number(t.dataset.dl)]);else $('#share').hidden=true});
 
 /* ---------- Verlauf ---------- */
-function addHist(kg,codes,results){const h=ls.get('hist',[]).filter(x=>!(x.kg.c===kg.c&&x.codes.join()===codes.join()));
-  const top=results[0].zones[0];h.unshift({kg,codes,at:Date.now(),sum:top?top.label+' '+pc(top.pct):''});ls.set('hist',h.slice(0,40))}
-function renderHist(){const h=ls.get('hist',[]);$('#hist').innerHTML=h.length?h.map((x,i)=>`<button class="nav" style="padding:12px 16px;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px" data-h="${i}"><b style="font-weight:600">${esc(x.codes.map(parcelLabel).join(', '))}</b><span class="hint">${new Date(x.at).toLocaleDateString('de-DE')}</span><span class="hint">KG ${esc(x.kg.n)} (${x.kg.c}) · ${esc(x.sum)}</span></button>`).join('<div style="border-top:1px solid var(--sep);margin-left:16px"></div>'):'<div class="empty">Noch keine Abfragen</div>'}
+function addHist(kg,codes,results,ap,vh){const h=ls.get('hist',[]).filter(x=>!(x.kg.c===kg.c&&x.codes.join()===codes.join()));
+  const top=results[0].zones[0];h.unshift({kg,codes,ap,vh,at:Date.now(),sum:top?top.label+' '+pc(top.pct):''});ls.set('hist',h.slice(0,40))}
+function renderHist(){const h=ls.get('hist',[]);$('#hist').innerHTML=h.length?h.map((x,i)=>`<button class="nav" style="padding:12px 16px;border-radius:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px" data-h="${i}"><b style="font-weight:600">${esc(x.codes.map(parcelLabel).join(', '))}</b><span class="hint">${new Date(x.at).toLocaleDateString('de-DE')}</span><span class="hint">${x.ap?esc(x.ap)+' · ':''}KG ${esc(x.kg.n)} (${x.kg.c}) · ${esc(x.sum)}</span></button>`).join('<div style="border-top:1px solid var(--sep);margin-left:16px"></div>'):'<div class="empty">Noch keine Abfragen</div>'}
 
 /* ---------- Einstellungen ---------- */
 function renderSet(){$('#s_px').value=cfg.proxy||'';$('#pxRow').hidden=st.mode!=='web';$('#s_o1').value=cfg.o1;$('#s_o2').value=cfg.o2;$('#s_ort').value=cfg.ort;$('#s_dir').value=cfg.dir;$('#s_min').value=cfg.min;$('#s_sig').checked=!!cfg.sig;
@@ -647,10 +671,13 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-i]'
   else if(t.dataset.art){st.art=t.dataset.art;document.querySelectorAll('[data-art]').forEach(b=>b.setAttribute('aria-pressed',b===t))}
   else if(t.dataset.i!==undefined&&t.closest('#sugg'))pickKg(st.list[Number(t.dataset.i)]);
   else if(t.id==='go')run();
+  else if(t.id==='addPz'){addChips();$('#pz').focus()}
+  else if(t.dataset.rm!==undefined){st.chips.splice(Number(t.dataset.rm),1);renderChips();$('#pz').focus()}
+  else if(t.id==='clrPz'){st.chips=[];renderChips();$('#pz').focus()}
   else if(t.dataset.tab!==undefined){st.tab=Number(t.dataset.tab);render()}
   else if(t.id==='xdocx')exportFiles(['docx'],t);else if(t.id==='xpdf')exportFiles(['pdf'],t);else if(t.id==='xboth')exportFiles(['docx','pdf'],t);
   else if(t.id==='copy'){navigator.clipboard.writeText(tableText(cur())).then(()=>toast('Tabelle kopiert – in Word oder Excel einfügen'),()=>toast('Kopieren nicht möglich'))}
-  else if(t.dataset.h!==undefined){const x=ls.get('hist',[])[Number(t.dataset.h)];if(x){st.kg=x.kg;$('#kg').value=kgText(x.kg);const bp=x.codes.every(c=>c.startsWith('.'));st.art=bp?'bp':'gp';document.querySelectorAll('[data-art]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.art===st.art));$('#pz').value=x.codes.map(c=>bp?c.slice(1):c).join(', ');view('abfrage');run()}}
+  else if(t.dataset.h!==undefined){const x=ls.get('hist',[])[Number(t.dataset.h)];if(x){st.kg=x.kg;$('#kg').value=kgText(x.kg);st.chips=x.codes.slice();renderChips();$('#pz').value='';$('#ap').value=x.ap||'';$('#vh').value=x.vh||'';view('abfrage');run()}}
   else if(t.id==='reloadKg')loadKgs(true);
   else if(t.id==='grant')grant();
   else if(t.id==='manage')desk.permissions.manage().then(initConn).catch(()=>{});
@@ -664,7 +691,11 @@ $('#kg').addEventListener('keydown',e=>{const open=$('#sugg').style.display==='b
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!open)return showSugg();st.sel=Math.max(0,Math.min((st.list||[]).length-1,st.sel+(e.key==='ArrowDown'?1:-1)));showSugg()}
   else if(e.key==='Enter'){e.preventDefault();if(open&&st.list&&st.list[st.sel])pickKg(st.list[st.sel]);else run()}
   else if(e.key==='Escape')hideSugg();else if(e.key==='Tab'&&open&&st.list&&st.list[st.sel]&&$('#kg').value!==kgText(st.kg))pickKg(st.list[st.sel])});
-$('#pz').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();run()}});
+$('#pz').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if($('#pz').value.trim())addChips();else run()}
+  else if(e.key===','||e.key===';'){e.preventDefault();addChips()}
+  else if(e.key==='Backspace'&&!$('#pz').value&&st.chips.length){st.chips.pop();renderChips()}});
+$('#pz').addEventListener('input',()=>{if(/[,;\n]/.test($('#pz').value))addChips()});
+for(const id of ['ap','vh'])$('#'+id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();(id==='ap'?$('#vh'):$('#kg')).focus()}});
 $('#qform').addEventListener('submit',e=>{e.preventDefault();run()});
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'&&st.results){e.preventDefault();exportFiles(['docx','pdf'],$('#xboth'))}});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.ov){cfg.ov[t.dataset.ov]=t.checked;OVER.filter(L=>L.g===OVER.find(x=>x.id===t.dataset.ov).g).forEach(L=>cfg.ov[L.id]=t.checked);saveCfg()}
