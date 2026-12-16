@@ -151,7 +151,12 @@ h1{font-size:30px;line-height:1.1;margin:0 0 4px;font-weight:700;letter-spacing:
 .zr .m{color:var(--sub);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .zr .p{text-align:right;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:66px}
 .zr .bar{grid-column:1/-1;height:4px;border-radius:2px;background:var(--fill);overflow:hidden}.zr .bar i{display:block;height:100%;border-radius:2px}
-.zr.sum{font-weight:650}.zr.sum .m{color:var(--ink)}
+.zr.sum{font-weight:650}
+.subs{padding:0 16px 8px 35px;margin-top:-4px}
+.sr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 14px;padding:3px 0;font-size:13px;color:var(--sub);align-items:baseline}
+.sr .sn{display:flex;gap:7px;align-items:baseline}.sr .sn i{width:8px;height:8px;border-radius:2px;flex:none;transform:translateY(-1px)}
+.sr .m{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.sr .p{text-align:right;white-space:nowrap;min-width:66px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+@media(max-width:600px){.subs{padding-left:16px}.sr{grid-template-columns:minmax(0,1fr) auto}.sr .sn{grid-column:1/-1}.sr .m{text-align:left}}.zr.sum .m{color:var(--ink)}
 .zr small{display:block;color:var(--sub);font-weight:400;font-size:12.5px}
 .ov{margin-top:14px;padding:4px 0}
 .ovr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;padding:9px 16px;align-items:center}
@@ -287,7 +292,7 @@ function analyse(PC,parcel,baseFCs,overFCs,opt){
     if(!bbHit(pb,fb))continue;const r=clip(PC,P,g);if(r===null){failed++;continue}const a=mpArea(r);if(a<=1e-6)continue;
     const pr=f.properties||{},lab=featLabel(pr,'Widmung'),fg=String(pr.GEM_TEXT_D||'');
     const key=lab+'|'+(fg.toLowerCase()!==gem&&fg?fg:'');let z=zmap.get(key);
-    if(!z){z={label:lab,gemeinde:fg.toLowerCase()!==gem?fg:'',area:0,link:link(pr),color:zoneColor(lab)};zmap.set(key,z)}
+    if(!z){z={key,label:lab,gemeinde:fg.toLowerCase()!==gem?fg:'',area:0,link:link(pr),color:zoneColor(lab),sub:[]};zmap.set(key,z)}
     z.area+=a;pieces.push({g:r,color:z.color,key})}
   let zones=[...zmap.values()].sort((a,b)=>b.area-a.area);
   const covered=zones.reduce((s,z)=>s+z.area,0);
@@ -307,6 +312,12 @@ function analyse(PC,parcel,baseFCs,overFCs,opt){
   // a group that has hits drops its "nicht betroffen" placeholder
   const hitG=new Set(over.filter(x=>x.area>0).map(x=>x.group));
   const overF=over.filter(x=>x.area>0||!hitG.has(x.group));
+  // Aufschlüsselung: welcher Anteil jeder Widmung liegt in welchem Schutzgebiet / welcher Bindung
+  for(const z of zones){if(z.none||!z.key)continue;const zp=pieces.filter(p=>p.key===z.key);
+    for(const v of overF){if(!(v.area>0)||!v.geoms)continue;let a=0;
+      for(const p of zp)for(const g of v.geoms){const r=clip(PC,p.g,g);if(r)a+=mpArea(r)}
+      if(a>=Math.max(minA,0.001*z.area))z.sub.push({group:v.group,label:v.label,color:v.color,area:Math.min(a,z.area),pct:Math.min(100,a/z.area*100)})}
+    z.sub.sort((a,b)=>b.area-a.area)}
   return{code:parcel.code,area:A,kat:parcel.kat,zones,hiddenArea:hidden.reduce((s,z)=>s+z.area,0),covered,over:overF,pieces,ctx,mp:P,failed}}
 
 /* largest-remainder rounding to 2 decimals so the column adds up to exactly 100,00 % */
@@ -316,9 +327,11 @@ function shareRound(rows,key){const tot=rows.reduce((s,r)=>s+r.area,0);if(!tot){
 
 function totalOf(results,opt){
   const A=results.reduce((s,r)=>s+r.area,0),zm=new Map(),om=new Map();
-  for(const r of results){for(const z of r.zones){const k=z.label+'|'+z.gemeinde;const e=zm.get(k)||Object.assign({},z,{area:0});e.area+=z.area;zm.set(k,e)}
+  for(const r of results){for(const z of r.zones){const k=z.label+'|'+z.gemeinde;const e=zm.get(k)||Object.assign({},z,{area:0,sub:[],sm:new Map()});e.area+=z.area;
+      for(const v of z.sub||[]){const sk=v.group+'|'+v.label;const x=e.sm.get(sk)||Object.assign({},v,{area:0});x.area+=v.area;e.sm.set(sk,x)}zm.set(k,e)}
     for(const v of r.over){const k=v.group+'|'+v.label;const e=om.get(k)||Object.assign({},v,{area:0});e.area+=v.area;om.set(k,e)}}
   const zones=[...zm.values()].sort((a,b)=>(a.none?1:0)-(b.none?1:0)||b.area-a.area);shareRound(zones,'pct');
+  for(const z of zones){z.sub=[...(z.sm?z.sm.values():[])].map(v=>Object.assign(v,{pct:Math.min(100,v.area/z.area*100)})).sort((a,b)=>b.area-a.area);delete z.sm}
   const over0=[...om.values()];const hitG=new Set(over0.filter(x=>x.area>0).map(x=>x.group));
   const over=over0.filter(x=>x.area>0||!hitG.has(x.group));over.forEach(x=>x.pct=A?x.area/A*100:0);
   return{code:'Gesamt',area:A,kat:results.reduce((s,r)=>s+(r.kat||0),0),zones,over,total:true,hiddenArea:results.reduce((s,r)=>s+r.hiddenArea,0)}}
@@ -464,9 +477,11 @@ function planSVG(r,W,H,print){
 
 /* ---------- Ergebnis ---------- */
 function cur(){const R=st.results;if(!R)return null;return st.tab<R.results.length?R.results[st.tab]:R.total}
+const subL=v=>v.label===v.group||v.label.includes(v.group)?v.label:v.group+': '+v.label;
+const sp=v=>nf(v.pct,1)+' %';
 function zoneRows(r){
   const max=Math.max(...r.zones.map(z=>z.pct),1);
-  let h=r.zones.map(z=>`<div class="zr"><div class="n"><i style="background:${z.color}"></i><span>${esc(z.label)}${z.gemeinde?`<small>Plan der Gemeinde ${esc(z.gemeinde)}</small>`:''}</span>${z.link?` <a href="${esc(z.link)}" target="_blank" rel="noopener">DFB</a>`:''}</div><div class="m">${m2(z.area)}</div><div class="p">${pc(z.pct)}</div><div class="bar"><i style="width:${(z.pct/max*100).toFixed(1)}%;background:${z.color}"></i></div></div>`).join('');
+  let h=r.zones.map(z=>`<div class="zr"><div class="n"><i style="background:${z.color}"></i><span>${esc(z.label)}${z.gemeinde?`<small>Plan der Gemeinde ${esc(z.gemeinde)}</small>`:''}</span>${z.link?` <a href="${esc(z.link)}" target="_blank" rel="noopener">DFB</a>`:''}</div><div class="m">${m2(z.area)}</div><div class="p">${pc(z.pct)}</div><div class="bar"><i style="width:${(z.pct/max*100).toFixed(1)}%;background:${z.color}"></i></div></div>${(z.sub||[]).length?`<div class="subs">${z.sub.map(v=>`<div class="sr"><span class="sn"><i style="background:${v.color}"></i>davon ${esc(subL(v))}</span><span class="m">${m2(v.area)}</span><span class="p">${sp(v)}</span></div>`).join('')}</div>`:''}`).join('');
   h+=`<div class="zr sum"><div class="n">Summe</div><div class="m">${m2(r.zones.reduce((s,z)=>s+z.area,0))}</div><div class="p">${pc(r.zones.reduce((s,z)=>s+z.pct,0))}</div></div>`;
   return h}
 function overRows(r){
@@ -485,13 +500,13 @@ function render(){
     ${many?`<div class="tabs">${R.results.map((x,i)=>`<button type="button" data-tab="${i}" aria-pressed="${i===st.tab}">${esc(parcelLabel(x.code))}</button>`).join('')}<button type="button" data-tab="${R.results.length}" aria-pressed="${st.tab===R.results.length}">Gesamt</button></div>`:''}
     <div class="tiles"><div class="card tile"><span>Fläche (grafisch)</span><b>${m2(r.area,1)}</b></div><div class="card tile"><span>Widmungen</span><b>${r.zones.filter(z=>!z.none).length}</b></div><div class="card tile"><span>Überlagerungen</span><b>${hit.length?hit.length:'keine'}</b></div><div class="card tile"><span>im Plan gewidmet</span><b>${nf(Math.min(100,cover),1)} %</b></div></div>
     <div class="sheet">${r.total?'':`<div class="card plan"><div class="fig" id="fig"></div><div class="legend">${r.zones.map(z=>`<span><i style="background:${z.color}"></i>${esc(z.label)}</span>`).join('')}${[...new Map(hit.map(v=>[v.group,v])).values()].map(v=>`<span><i style="background:repeating-linear-gradient(45deg,${v.color} 0 2px,transparent 2px 5px);border:1px dashed ${v.color}"></i>${esc(v.group)}</span>`).join('')}</div></div>`}
-      <div style="${r.total?'grid-column:1/-1':''}"><div class="card tbl"><h3>Flächenwidmung</h3>${zoneRows(r)}</div><div class="card ov"><h3>Überlagerungen und Schutzgebiete</h3>${overRows(r)}</div></div></div>
+      <div style="${r.total?'grid-column:1/-1':''}"><div class="card tbl"><h3>Flächenwidmung<span style="font-weight:400"> · eingerückt: Anteil der jeweiligen Widmungsfläche in Schutzgebiet oder Bindung</span></h3>${zoneRows(r)}</div><div class="card ov"><h3>Überlagerungen und Schutzgebiete</h3>${overRows(r)}</div></div></div>
     <p class="foot">Katasterfläche laut Datenbank: ${m2(r.kat,2)}${Math.abs(r.kat-r.area)>0.5?' (grafisch '+m2(r.area,2)+')':''}. ${r.hiddenArea>0.005?'Splitterflächen unter '+nf(cfg.min,1)+' m² ('+m2(r.hiddenArea,2)+') sind nicht ausgewiesen; die Prozente beziehen sich auf die ausgewiesenen Flächen. ':''}Quelle: Geodienste der Autonomen Provinz Bozen (Kataster, Bauleitpläne, Landschaftsplan, Gefahrenzonenpläne). Rechtsverbindlich ist der genehmigte Plan der Gemeinde.</p></div>`;
   const f=$('#fig');if(f){const bb=bboxOf(r.mp),asp=(bb[3]-bb[1])/Math.max(1,bb[2]-bb[0]);f.style.height=Math.round(Math.max(300,Math.min(640,(f.clientWidth||480)*Math.min(1.5,Math.max(.6,asp)))))+'px';const draw=()=>{f.innerHTML=planSVG(r,f.clientWidth||520,f.clientHeight||360,false)};draw();if(window.ResizeObserver){if(st.ro)st.ro.disconnect();st.ro=new ResizeObserver(draw);st.ro.observe(f)}}}
 
 /* ---------- Kopieren (für Word/Excel) ---------- */
 function tableText(r){const R=st.results;const L=[...(R.ap?['Antragsteller\t'+R.ap+(R.vh?'\t'+R.vh:'')]:[]),'Flächenwidmung\t'+(r.total?R.results.map(x=>parcelLabel(x.code)).join(', '):parcelLabel(r.code))+'\tKG '+R.kg.n+' ('+R.kg.c+')','Widmung\tFläche m²\tAnteil %'];
-  r.zones.forEach(z=>L.push(z.label+(z.gemeinde?' (Plan Gemeinde '+z.gemeinde+')':'')+'\t'+nf(z.area,1)+'\t'+nf(z.pct,2)));
+  r.zones.forEach(z=>{L.push(z.label+(z.gemeinde?' (Plan Gemeinde '+z.gemeinde+')':'')+'\t'+nf(z.area,1)+'\t'+nf(z.pct,2));(z.sub||[]).forEach(v=>L.push('   davon '+subL(v)+'\t'+nf(v.area,1)+'\t'+nf(v.pct,1)+' % der Widmung'))});
   L.push('Summe\t'+nf(r.zones.reduce((s,z)=>s+z.area,0),1)+'\t100,00','','Überlagerung\tFläche m²\tAnteil %');
   r.over.forEach(v=>L.push((v.area>0?v.label:v.group)+'\t'+nf(v.area,1)+'\t'+(v.error?'nicht abrufbar':nf(v.pct||0,2))));return L.join('\n')}
 
@@ -511,7 +526,7 @@ async function makePDF(){
   const fit=(s,w)=>{s=pt(s);if(doc.getTextWidth(s)<=w)return s;while(s.length>1&&doc.getTextWidth(s+'…')>w)s=s.slice(0,-1);return s+'…'};
   const ensure=h=>{if(y+h>BOT){doc.addPage();y=M+2;return true}return false};
   const names=R.results.map(x=>parcelLabel(x.code)).join(', ');
-  for(let i=0;i<60;i++){doc.setFillColor(mix('#0A84FF','#5E5CE6',i/59));doc.rect(i*W/60,0,W/60+.4,46,'F')}
+  for(let i=0;i<60;i++){doc.setFillColor(mix('#2C2C2E','#636366',i/59));doc.rect(i*W/60,0,W/60+.4,46,'F')}
   font(24,'bold','#ffffff');T('Flächenwidmung',M,21);
   font(11,'normal','#ffffff');T(fit(names,CW-50),M,29);T('KG '+R.kg.n+' ('+R.kg.c+')'+(R.kg.g?'  ·  Gemeinde '+R.kg.g:''),M,35.5);
   await logoReady;let lw=null,lg=null;try{lw=tintLogo('#ffffff',360).toDataURL('image/png');lg=tintLogo('#8e8e93',120).toDataURL('image/png')}catch{}
@@ -527,7 +542,8 @@ async function makePDF(){
   const table=(r)=>{
     const head=(t)=>{doc.setFillColor('#1c1c1e');doc.roundedRect(M,y,CW,8,2,2,'F');font(8.5,'bold','#ffffff');T(t,M+3,y+5.4);T('Fläche m²',M+CW-32,y+5.4,{align:'right'});T('Anteil',M+CW-3,y+5.4,{align:'right'});y+=9};
     ensure(20);head('Flächenwidmung');
-    r.zones.forEach((z,i)=>{if(ensure(8))head('Flächenwidmung');if(i%2){doc.setFillColor('#F7F7FA');doc.rect(M,y,CW,7.5,'F')}doc.setFillColor(z.color);doc.roundedRect(M+2,y+2,3.5,3.5,1,1,'F');font(9);T(fit(z.label+(z.gemeinde?' (Plan Gemeinde '+z.gemeinde+')':''),CW-80),M+8,y+5);T(nf(z.area,1),M+CW-32,y+5,{align:'right'});font(9,'bold');T(pc(z.pct),M+CW-3,y+5,{align:'right'});y+=7.5});
+    r.zones.forEach((z,i)=>{if(ensure(8))head('Flächenwidmung');if(i%2){doc.setFillColor('#F7F7FA');doc.rect(M,y,CW,7.5,'F')}doc.setFillColor(z.color);doc.roundedRect(M+2,y+2,3.5,3.5,1,1,'F');font(9);T(fit(z.label+(z.gemeinde?' (Plan Gemeinde '+z.gemeinde+')':''),CW-80),M+8,y+5);T(nf(z.area,1),M+CW-32,y+5,{align:'right'});font(9,'bold');T(pc(z.pct),M+CW-3,y+5,{align:'right'});y+=7.5;
+      for(const v of z.sub||[]){if(ensure(6))head('Flächenwidmung');if(i%2){doc.setFillColor('#F7F7FA');doc.rect(M,y,CW,5.6,'F')}doc.setFillColor(v.color);doc.roundedRect(M+9,y+1.6,2.4,2.4,.6,.6,'F');font(7.8,'normal','#6e6e73');T(fit('davon '+subL(v),CW-92),M+13,y+3.9);T(nf(v.area,1),M+CW-32,y+3.9,{align:'right'});font(7.8,'bold','#3a3a3c');T(sp(v),M+CW-3,y+3.9,{align:'right'});y+=5.6}});
     ensure(9);doc.setDrawColor('#1c1c1e');doc.setLineWidth(.4);doc.line(M,y+.5,M+CW,y+.5);font(9.5,'bold');T('Summe',M+8,y+6);T(nf(r.zones.reduce((s,z)=>s+z.area,0),1),M+CW-32,y+6,{align:'right'});T('100,00 %',M+CW-3,y+6,{align:'right'});y+=12;
     ensure(20);head('Überlagerungen und Schutzgebiete');
     const ov=r.over.filter(v=>v.area>0).sort((a,b)=>b.area-a.area),no=r.over.filter(v=>!(v.area>0));
@@ -547,7 +563,7 @@ async function makePDF(){
     table(r)}
   if(R.total){ensure(40);font(14,'bold');T('Gesamt aller Parzellen',M,y+6);y+=11;table(R.total)}
   ensure(cfg.sig?58:34);font(8.5,'bold','#3a3a3c');T('Hinweise',M,y+4);font(8,'normal','#6e6e73');
-  const notes=doc.splitTextToSize(pt((R.miss.length?'Im Kataster nicht gefunden und daher nicht ausgewertet: '+R.miss.map(parcelLabel).join(', ')+'. ':'')+'Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+R.at.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.'),CW);
+  const notes=doc.splitTextToSize(pt((R.miss.length?'Im Kataster nicht gefunden und daher nicht ausgewertet: '+R.miss.map(parcelLabel).join(', ')+'. ':'')+'Eingerückte Zeilen „davon …“ geben an, welcher Anteil der jeweiligen Widmungsfläche in einem Schutzgebiet, einer Bindung oder Gefahrenzone liegt; Überlagerungen können sich überschneiden und ergeben daher nicht 100 %. '+'Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+R.at.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.'),CW);
   doc.text(notes,M,y+9);y+=9+notes.length*3.6+4;
   if(cfg.sig){ensure(R.ap?32:26);y+=8;if(R.ap){font(9,'normal','#6e6e73');T('Antragsteller: ',M,y);font(9,'bold');T(R.ap,M+doc.getTextWidth(pt('Antragsteller: '))*1+2,y);y+=2}font(9.5);T((cfg.ort||'')+', '+new Date().toLocaleDateString('de-DE'),M,y+6);doc.setDrawColor('#1c1c1e');doc.setLineWidth(.3);doc.line(M+CW-70,y+6,M+CW,y+6);font(8,'normal','#6e6e73');T('Der Techniker',M+CW-70,y+10.5);y+=16}
   const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor('#E5E5EA');doc.setLineWidth(.3);doc.line(M,PH-12,W-M,PH-12);if(lg)doc.addImage(lg,'PNG',M,PH-10.6,6.5,6.5,undefined,'FAST');font(7.5,'normal','#8e8e93');T((cfg.o1||'')+'  ·  Flächenwidmung '+(R.ap?R.ap+'  ·  ':'')+'KG '+R.kg.n+'  ·  erstellt am '+new Date().toLocaleDateString('de-DE')+' '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),lg?M+8.5:M,PH-6.6);T('Seite '+i+' von '+n,W-M,PH-6.6,{align:'right'})}
@@ -572,9 +588,9 @@ async function makeDOCX(){
   const kids=[];
   // Kopfband
   kids.push(tbl([new TableRow({children:[
-    cell([p(run('Flächenwidmung',{bold:true,size:44,color:'FFFFFF'}),{spacing:{after:60}}),p(run(names,{size:22,color:'FFFFFF'}),{spacing:{after:20}}),p(run('KG '+R.kg.n+' ('+R.kg.c+')'+(R.kg.g?'  ·  Gemeinde '+R.kg.g:''),{size:22,color:'FFFFFF'}),{spacing:{after:0}})],5238,{shading:sh('#2F7CF6'),margins:{top:260,bottom:260,left:280,right:110}}),
-    cell([p(run(cfg.o1||'',{bold:true,size:18,color:'FFFFFF'}),{alignment:AlignmentType.RIGHT,spacing:{after:20}}),p(run(cfg.o2||'',{size:16,color:'FFFFFF'}),{alignment:AlignmentType.RIGHT,spacing:{after:0}})],3200,{shading:sh('#4A6CF0')}),
-    cell(lw?[p(new ImageRun({type:'png',data:lw,transformation:{width:68,height:68}}),{alignment:AlignmentType.CENTER,spacing:{after:0}})]:[p(run(''))],1200,{shading:sh('#5B5FE6')})]})],[5238,3200,1200]));
+    cell([p(run('Flächenwidmung',{bold:true,size:44,color:'FFFFFF'}),{spacing:{after:60}}),p(run(names,{size:22,color:'FFFFFF'}),{spacing:{after:20}}),p(run('KG '+R.kg.n+' ('+R.kg.c+')'+(R.kg.g?'  ·  Gemeinde '+R.kg.g:''),{size:22,color:'FFFFFF'}),{spacing:{after:0}})],5238,{shading:sh('#3A3A3C'),margins:{top:260,bottom:260,left:280,right:110}}),
+    cell([p(run(cfg.o1||'',{bold:true,size:18,color:'FFFFFF'}),{alignment:AlignmentType.RIGHT,spacing:{after:20}}),p(run(cfg.o2||'',{size:16,color:'FFFFFF'}),{alignment:AlignmentType.RIGHT,spacing:{after:0}})],3200,{shading:sh('#48484A')}),
+    cell(lw?[p(new ImageRun({type:'png',data:lw,transformation:{width:68,height:68}}),{alignment:AlignmentType.CENTER,spacing:{after:0}})]:[p(run(''))],1200,{shading:sh('#545456')})]})],[5238,3200,1200]));
   kids.push(p(run(''),{spacing:{after:120}}));
   if(R.ap){kids.push(tbl([new TableRow({children:[cell([p([run('Antragsteller   ',{size:16,color:'6E6E73'}),run(R.ap,{bold:true,size:24})],{spacing:{after:R.vh?40:0}}),...(R.vh?[p([run('Vorhaben         ',{size:16,color:'6E6E73'}),run(R.vh,{size:21})],{spacing:{after:0}})]:[])],CW,{shading:sh('#F2F2F7'),margins:{top:140,bottom:140,left:200,right:110}})]})],[CW]));kids.push(p(run(''),{spacing:{after:100}}))}
   // Kennzahlen
@@ -588,9 +604,13 @@ async function makeDOCX(){
     cell(p([run('■  ',{color:hx(color),size:22}),run(label,{bold:!!o.bold})],{spacing:{after:0}}),COLS[0],i%2?{shading:sh('#F7F7FA')}:{}),
     cell(p(run(a,{bold:!!o.bold,color:o.grey?'8E8E93':'1C1C1E'}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[1],i%2?{shading:sh('#F7F7FA')}:{}),
     cell(p(run(pct,{bold:!o.grey}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[2],i%2?{shading:sh('#F7F7FA')}:{})]});
+  const subLine=(v,i)=>{const o=i%2?{shading:sh('#F7F7FA'),margins:{top:20,bottom:40,left:110,right:110}}:{margins:{top:20,bottom:40,left:110,right:110}};return new TableRow({cantSplit:true,children:[
+    cell(p([run('■ ',{color:hx(v.color),size:15}),run('davon '+subL(v),{size:16,color:'6E6E73'})],{spacing:{after:0},indent:{left:360}}),COLS[0],o),
+    cell(p(run(nf(v.area,1),{size:16,color:'6E6E73'}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[1],o),
+    cell(p(run(sp(v),{size:16,bold:true,color:'3A3A3C'}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[2],o)]})};
   const sumRow=(a)=>{const TB={top:{style:BorderStyle.SINGLE,size:8,color:'1C1C1E'},bottom:NB.bottom,left:NB.left,right:NB.right};return new TableRow({children:[cell(p(run('Summe',{bold:true}),{spacing:{after:0},indent:{left:300}}),COLS[0],{borders:TB}),cell(p(run(nf(a,1),{bold:true}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[1],{borders:TB}),cell(p(run('100,00 %',{bold:true}),{alignment:AlignmentType.RIGHT,spacing:{after:0}}),COLS[2],{borders:TB})]})};
   const tables=r=>{
-    kids.push(tbl([head('Flächenwidmung'),...r.zones.map((z,i)=>line(z.label+(z.gemeinde?' (Plan Gemeinde '+z.gemeinde+')':''),z.color,nf(z.area,1),pc(z.pct),i)),sumRow(r.zones.reduce((s,z)=>s+z.area,0))],COLS));
+    kids.push(tbl([head('Flächenwidmung'),...r.zones.flatMap((z,i)=>[line(z.label+(z.gemeinde?' (Plan Gemeinde '+z.gemeinde+')':''),z.color,nf(z.area,1),pc(z.pct),i),...(z.sub||[]).map(v=>subLine(v,i))]),sumRow(r.zones.reduce((s,z)=>s+z.area,0))],COLS));
     kids.push(p(run(''),{spacing:{after:120}}));
     const ov=r.over.filter(v=>v.area>0).sort((a,b)=>b.area-a.area),no=r.over.filter(v=>!(v.area>0));
     const rows=[head('Überlagerungen und Schutzgebiete')];
@@ -610,7 +630,7 @@ async function makeDOCX(){
   if(R.total){kids.push(p(run('Gesamt aller Parzellen',{bold:true,size:30}),{spacing:{before:280,after:120},keepNext:true}));tables(R.total)}
   kids.push(p(run('Hinweise',{bold:true,size:18,color:'3A3A3C'}),{spacing:{before:120,after:40},keepNext:true}));
   if(R.miss.length)kids.push(p(run('Im Kataster nicht gefunden und daher nicht ausgewertet: '+R.miss.map(parcelLabel).join(', ')+'.',{size:17,color:'FF3B30'}),{spacing:{after:60}}));
-  kids.push(p(run('Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+at+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.',{size:17,color:'6E6E73'}),{spacing:{after:200}}));
+  kids.push(p(run('Eingerückte Zeilen „davon …“ geben an, welcher Anteil der jeweiligen Widmungsfläche in einem Schutzgebiet, einer Bindung oder Gefahrenzone liegt; Überlagerungen können sich überschneiden und ergeben daher nicht 100 %. Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+at+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.',{size:17,color:'6E6E73'}),{spacing:{after:200}}));
   if(cfg.sig){const TB={top:{style:BorderStyle.SINGLE,size:6,color:'1C1C1E'},bottom:NB.bottom,left:NB.left,right:NB.right};
     kids.push(p(run(''),{spacing:{after:300}}));
     if(R.ap)kids.push(p([run('Antragsteller: ',{size:18,color:'6E6E73'}),run(R.ap,{bold:true,size:18})],{spacing:{after:120},keepNext:true}));
