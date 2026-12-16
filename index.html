@@ -429,7 +429,7 @@ async function run(){
   const kg=resolveKg();if(!kg){$('#err').textContent='Bitte eine Katastralgemeinde aus der Liste wählen.';$('#kg').focus();return}
   if(!addChips(true)){$('#pz').focus();return}const codes=st.chips.slice();const ap=$('#ap').value.trim(),vh=$('#vh').value.trim();
   if(!codes.length){$('#err').textContent='Bitte mindestens eine Parzellennummer eingeben.';$('#pz').focus();return}
-  if(st.mode==='none'){$('#err').textContent='Hier kann die App die Geodienste nicht abfragen. Siehe Hinweis oben.';$('#notice').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(st.mode==='none'){$('#err').textContent='Keine Verbindung zu den Geodiensten. Siehe Hinweis oben.';$('#notice').scrollIntoView({behavior:'smooth',block:'center'});return}
   if(!PC)PC=window.polygonClipping;if(!PC){$('#err').textContent='Rechenbibliothek nicht geladen. Bitte Internetverbindung prüfen und neu öffnen.';return}
   st.busy=true;$('#go').disabled=true;$('#result').innerHTML='';let step=0;
   try{
@@ -729,13 +729,23 @@ document.addEventListener('input',e=>{const m={s_px:'proxy',s_o1:'o1',s_o2:'o2',
 
 /* ---------- Start ---------- */
 function notice(h){$('#notice').innerHTML=h?`<div class="card notice">${h}</div>`:''}
-async function grant(){try{const r=await desk.permissions.request(['full-access']);if(r['full-access']==='granted'){notice('');await initConn()}else if(r['full-access']==='denied')notice('<p>Der Zugriff wurde abgelehnt. Ohne ihn kann die App die Geodienste nicht abfragen.</p><button class="btn s" id="manage" type="button">Berechtigungen</button>')}catch(e){toast('Berechtigung nicht möglich: '+e.message)}}
+async function grant(){try{const r=await desk.permissions.request(['full-access']);if(r['full-access']==='granted'){notice('');connTry=0;await initConn()}else if(r['full-access']==='denied')notice('<p>Der Zugriff wurde abgelehnt. Ohne ihn kann die App die Geodienste nicht abfragen.</p><button class="btn s" id="manage" type="button">Berechtigungen</button>')}catch(e){toast('Berechtigung nicht möglich: '+e.message)}}
+async function relayOK(){const px=(cfg.proxy||DEF.proxy).trim().replace(/\/+$/,'');if(!px)return false;
+  const u=px+'/?url='+encodeURIComponent(wfsUrl(WFS_KAT,{typeNames:'p_bz-Cadastre:Boundaries-CadastralMunicipalities',propertyName:'CCAT_CODICE',count:'1'}));
+  try{const c=new AbortController();const t=setTimeout(()=>c.abort(),8000);const r=await fetch(u,{headers:{Accept:'application/json'},cache:'no-store',signal:c.signal});clearTimeout(t);return r.ok&&!!asFC(await r.text())}catch{return false}}
+let connTry=0;
 async function initConn(){
   if(!window.claude?.use){setConn('web',cfg.proxy?'Verbunden über Zwischendienst':'Direkt verbunden');notice('');loadKgs();return}
   if(desk?.childProcess){const s=await desk.permissions.state('full-access').catch(()=>'unavailable');
     if(s==='granted'){st.curl=(await desk.os.platform().catch(()=>''))==='win32'?'curl.exe':'curl';setConn('desk','Desktop-App · direkt verbunden');notice('');loadKgs();return}
     if(s==='prompt'){setConn('none','Zugriff noch nicht erlaubt');notice('<p>Die App fragt die Geodienste des Landes direkt von diesem Computer ab. Dafür braucht sie einmalig Ihre Erlaubnis.</p><button class="btn s" id="grant" type="button">Zugriff erlauben</button>');return}
-    if(s==='denied'){setConn('none','Zugriff abgelehnt');notice('<p>Der Zugriff auf diesen Computer ist abgelehnt. Ohne ihn kann die App die Geodienste nicht abfragen.</p><button class="btn s" id="manage" type="button">Berechtigungen</button>');return}}
+    if(s==='denied'){if(await relayOK()){setConn('web','Verbunden über Zwischendienst');notice('');loadKgs();return}
+      setConn('none','Zugriff abgelehnt');notice('<p>Der Zugriff auf diesen Computer ist abgelehnt. Ohne ihn kann die App die Geodienste nicht abfragen.</p><button class="btn s" id="manage" type="button">Berechtigungen</button>');return}
+    /* Status noch unbekannt (App meldet sich gerade an) – kurz warten und erneut prüfen */
+    if(s==='unavailable'&&connTry++<4){setConn('none','Verbinde …');setTimeout(initConn,1500);return}}
+  /* Ausweg: Zwischendienst (wie am iPad) – funktioniert überall, wo das Fenster Internetzugriff erlaubt */
+  if(await relayOK()){setConn('web','Verbunden über Zwischendienst');notice('');loadKgs();return}
+  if(desk?.childProcess){setConn('none','Nicht verbunden');notice('<p>Die Desktop-App hat noch keinen Zugriff auf diesen Computer. Bitte einmal erlauben – danach rechnet sie direkt.</p><button class="btn s" id="grant" type="button">Zugriff erlauben</button> <button class="btn s" id="manage" type="button">Berechtigungen</button>');return}
   let inst='';try{inst=await desk?.install?.state()}catch{}
   setConn('none','Nicht verbunden');
   notice('<p>In Claude rechnet die App nur als installierte Desktop-App am PC. Am iPad die eigene App unter goblin030385.github.io/flaechenwidmung verwenden.</p>'+(inst==='available'?'<button class="btn s" id="install" type="button">Als App installieren</button>':inst==='installed'&&desk.install.open?'<button class="btn s" id="openApp" type="button">App öffnen</button>':''))}
