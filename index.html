@@ -314,12 +314,16 @@ function analyse(PC,parcel,baseFCs,overFCs,opt){
   const overF=over.filter(x=>x.area>0||!hitG.has(x.group));
   // Aufschlüsselung: welcher Anteil jeder Widmung liegt in welchem Schutzgebiet / welcher Bindung
   for(const z of zones){if(z.none||!z.key)continue;const zp=pieces.filter(p=>p.key===z.key);
-    for(const v of overF){if(!(v.area>0)||!v.geoms)continue;let a=0;
+    for(const v of overF){if(!(v.area>0)||!v.geoms||/nicht gefährlich/i.test(v.label))continue;let a=0;
       for(const p of zp)for(const g of v.geoms){const r=clip(PC,p.g,g);if(r)a+=mpArea(r)}
-      if(a>=Math.max(minA,0.001*z.area))z.sub.push({group:v.group,label:v.label,color:v.color,area:Math.min(a,z.area),pct:Math.min(100,a/z.area*100)})}
-    z.sub.sort((a,b)=>b.area-a.area)}
+      if(a>=Math.max(minA,0.001*z.area))z.sub.push({id:v.id,group:v.group,label:v.label,color:v.color,area:Math.min(a,z.area),pct:Math.min(100,a/z.area*100)})}
+    z.sub.sort(subOrder)}
   return{code:parcel.code,area:A,kat:parcel.kat,zones,hiddenArea:hidden.reduce((s,z)=>s+z.area,0),covered,over:overF,pieces,ctx,mp:P,failed}}
 
+/* Reihenfolge der Aufschlüsselung: Schutzgebiete, Bannzonen, Durchführungsplanung, Gefahrenzonen (H4 zuerst) */
+const SUBRANK={n2k:0,park:0,bio:0,lsg:0,ndm:0,bann:1,bann2:1,dfp:2,gw:3,gm:3,gl:3};
+const hz=v=>{const m=/\(H(\d)\)/.exec(v.label);return m?-Number(m[1]):0};
+function subOrder(a,b){return (SUBRANK[a.id]??2)-(SUBRANK[b.id]??2)||hz(a)-hz(b)||b.area-a.area}
 /* largest-remainder rounding to 2 decimals so the column adds up to exactly 100,00 % */
 function shareRound(rows,key){const tot=rows.reduce((s,r)=>s+r.area,0);if(!tot){rows.forEach(r=>r[key]=0);return}
   const raw=rows.map(r=>r.area/tot*10000),fl=raw.map(Math.floor);let left=10000-fl.reduce((a,b)=>a+b,0);
@@ -331,7 +335,7 @@ function totalOf(results,opt){
       for(const v of z.sub||[]){const sk=v.group+'|'+v.label;const x=e.sm.get(sk)||Object.assign({},v,{area:0});x.area+=v.area;e.sm.set(sk,x)}zm.set(k,e)}
     for(const v of r.over){const k=v.group+'|'+v.label;const e=om.get(k)||Object.assign({},v,{area:0});e.area+=v.area;om.set(k,e)}}
   const zones=[...zm.values()].sort((a,b)=>(a.none?1:0)-(b.none?1:0)||b.area-a.area);shareRound(zones,'pct');
-  for(const z of zones){z.sub=[...(z.sm?z.sm.values():[])].map(v=>Object.assign(v,{pct:Math.min(100,v.area/z.area*100)})).sort((a,b)=>b.area-a.area);delete z.sm}
+  for(const z of zones){z.sub=[...(z.sm?z.sm.values():[])].map(v=>Object.assign(v,{pct:Math.min(100,v.area/z.area*100)})).sort(subOrder);delete z.sm}
   const over0=[...om.values()];const hitG=new Set(over0.filter(x=>x.area>0).map(x=>x.group));
   const over=over0.filter(x=>x.area>0||!hitG.has(x.group));over.forEach(x=>x.pct=A?x.area/A*100:0);
   return{code:'Gesamt',area:A,kat:results.reduce((s,r)=>s+(r.kat||0),0),zones,over,total:true,hiddenArea:results.reduce((s,r)=>s+r.hiddenArea,0)}}
@@ -563,7 +567,7 @@ async function makePDF(){
     table(r)}
   if(R.total){ensure(40);font(14,'bold');T('Gesamt aller Parzellen',M,y+6);y+=11;table(R.total)}
   ensure(cfg.sig?58:34);font(8.5,'bold','#3a3a3c');T('Hinweise',M,y+4);font(8,'normal','#6e6e73');
-  const notes=doc.splitTextToSize(pt((R.miss.length?'Im Kataster nicht gefunden und daher nicht ausgewertet: '+R.miss.map(parcelLabel).join(', ')+'. ':'')+'Eingerückte Zeilen „davon …“ geben an, welcher Anteil der jeweiligen Widmungsfläche in einem Schutzgebiet, einer Bindung oder Gefahrenzone liegt; Überlagerungen können sich überschneiden und ergeben daher nicht 100 %. '+'Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+R.at.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.'),CW);
+  const notes=doc.splitTextToSize(pt((R.miss.length?'Im Kataster nicht gefunden und daher nicht ausgewertet: '+R.miss.map(parcelLabel).join(', ')+'. ':'')+'Eingerückte Zeilen „davon …“ geben an, welcher Anteil der jeweiligen Widmungsfläche in einem Schutzgebiet, einer Bindung oder Gefahrenzone liegt (als untersucht und nicht gefährlich eingestufte Flächen sind dort nicht aufgeführt); Überlagerungen können sich überschneiden und ergeben daher nicht 100 %. '+'Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+R.at.toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.'),CW);
   doc.text(notes,M,y+9);y+=9+notes.length*3.6+4;
   if(cfg.sig){ensure(R.ap?32:26);y+=8;if(R.ap){font(9,'normal','#6e6e73');T('Antragsteller: ',M,y);font(9,'bold');T(R.ap,M+doc.getTextWidth(pt('Antragsteller: '))*1+2,y);y+=2}font(9.5);T((cfg.ort||'')+', '+new Date().toLocaleDateString('de-DE'),M,y+6);doc.setDrawColor('#1c1c1e');doc.setLineWidth(.3);doc.line(M+CW-70,y+6,M+CW,y+6);font(8,'normal','#6e6e73');T('Der Techniker',M+CW-70,y+10.5);y+=16}
   const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor('#E5E5EA');doc.setLineWidth(.3);doc.line(M,PH-12,W-M,PH-12);if(lg)doc.addImage(lg,'PNG',M,PH-10.6,6.5,6.5,undefined,'FAST');font(7.5,'normal','#8e8e93');T((cfg.o1||'')+'  ·  Flächenwidmung '+(R.ap?R.ap+'  ·  ':'')+'KG '+R.kg.n+'  ·  erstellt am '+new Date().toLocaleDateString('de-DE')+' '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),lg?M+8.5:M,PH-6.6);T('Seite '+i+' von '+n,W-M,PH-6.6,{align:'right'})}
@@ -630,7 +634,7 @@ async function makeDOCX(){
   if(R.total){kids.push(p(run('Gesamt aller Parzellen',{bold:true,size:30}),{spacing:{before:280,after:120},keepNext:true}));tables(R.total)}
   kids.push(p(run('Hinweise',{bold:true,size:18,color:'3A3A3C'}),{spacing:{before:120,after:40},keepNext:true}));
   if(R.miss.length)kids.push(p(run('Im Kataster nicht gefunden und daher nicht ausgewertet: '+R.miss.map(parcelLabel).join(', ')+'.',{size:17,color:'FF3B30'}),{spacing:{after:60}}));
-  kids.push(p(run('Eingerückte Zeilen „davon …“ geben an, welcher Anteil der jeweiligen Widmungsfläche in einem Schutzgebiet, einer Bindung oder Gefahrenzone liegt; Überlagerungen können sich überschneiden und ergeben daher nicht 100 %. Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+at+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.',{size:17,color:'6E6E73'}),{spacing:{after:200}}));
+  kids.push(p(run('Eingerückte Zeilen „davon …“ geben an, welcher Anteil der jeweiligen Widmungsfläche in einem Schutzgebiet, einer Bindung oder Gefahrenzone liegt (als untersucht und nicht gefährlich eingestufte Flächen sind dort nicht aufgeführt); Überlagerungen können sich überschneiden und ergeben daher nicht 100 %. Flächen grafisch aus dem digitalen Kataster ermittelt und mit dem digitalen Bauleitplan, Landschaftsplan und den Gefahrenzonenplänen verschnitten (Geodienste der Autonomen Provinz Bozen, Abfrage am '+at+'). Die Prozentangaben sind auf zwei Stellen gerundet und ergeben zusammen 100 %. Abweichungen zur Grundbuchfläche sind möglich. Rechtsverbindlich ist der genehmigte Plan der Gemeinde.',{size:17,color:'6E6E73'}),{spacing:{after:200}}));
   if(cfg.sig){const TB={top:{style:BorderStyle.SINGLE,size:6,color:'1C1C1E'},bottom:NB.bottom,left:NB.left,right:NB.right};
     kids.push(p(run(''),{spacing:{after:300}}));
     if(R.ap)kids.push(p([run('Antragsteller: ',{size:18,color:'6E6E73'}),run(R.ap,{bold:true,size:18})],{spacing:{after:120},keepNext:true}));
